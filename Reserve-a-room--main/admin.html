@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>หน้าแอดมิน</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-pink-100 min-h-screen flex flex-col">
+
+  <!-- แถบเมนูบน -->
+  <header class="bg-pink-600 shadow-md p-4 flex justify-between items-center">
+    <!-- โลโก้ -->
+    <div class="flex items-center space-x-3">
+      <img src="https://abi.tsu.ac.th/upload/header/doc_20240104_172837.png" alt="TSU Logo" class="h-24 w-25 object-contain" />
+    </div>
+    <h1 class="text-4xl font-bold text-white">สำหรับเจ้าหน้าที่</h1>
+
+    <div class="flex items-center gap-3">
+      <div class="text-white text-sm">
+        สวัสดี <span id="whoami" class="font-semibold">—</span>
+      </div>
+      <button onclick="logout()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm">
+        ออกจากระบบ
+      </button>
+    </div>
+  </header>
+
+  <!-- เนื้อหาหลัก -->
+  <main class="flex-grow flex flex-col items-center justify-center space-y-10 py-16">
+    <div class="flex space-x-16">
+      <!-- ปุ่มจองห้อง -->
+      <button onclick="location.href='admin_forms.html'"
+        class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_a2.png" alt="ฟอร์มจองห้อง" class="w-36 h-36" />
+        <div class="text-green-700 font-bold mt-2 text-lg">ฟอร์มจองห้อง</div>
+      </button>
+
+      <button onclick="location.href='admin_calendarr.html'"
+        class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_a3.png" alt="ปฏิทินห้องเรียน" class="w-36 h-36" />
+        <div class="text-green-700 font-bold mt-2 text-lg">ปฏิทินห้องเรียน</div>
+      </button>
+
+      <button onclick="location.href='admin_approvall.html'"
+        class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_4.png" alt="จัดการคำขอ" class="w-36 h-36" />
+        <div class="text-green-700 font-bold mt-2 text-lg">จัดการคำขอ</div>
+      </button>
+
+      <button onclick="location.href='admin_rooms.html'"
+        class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_a1.png" alt="เพิ่มห้อง" class="w-36 h-36" />
+        <div class="text-green-700 font-bold mt-2 text-lg">เพิ่มห้อง</div>
+      </button>
+
+      <button onclick="location.href='dataadmin.html'"
+        class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/lmage_a4.png" alt="ตั้งค่าระบบ" class="w-36 h-36" />
+        <div class="text-green-700 font-bold mt-2 text-lg">ตั้งค่าระบบ</div>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    // ===== ตรวจสอบสิทธิ์จากข้อมูลเจ้าหน้าที่ =====
+    const staff = JSON.parse(localStorage.getItem('staffList') || '[]');
+    const sid = localStorage.getItem('sessionStaffId');
+    const me  = staff.find(s => s.id === sid);
+
+    if (!me) {
+      alert('โปรดเข้าสู่ระบบเจ้าหน้าที่');
+      location.replace('login.html');
+    } else {
+      const who = document.getElementById('whoami');
+      if (who) who.textContent = me.name || me.email || me.phone || 'เจ้าหน้าที่';
+    }
+
+    // ===== ออกจากระบบ -> ไปหน้า login.html =====
+    function logout() {
+      localStorage.removeItem('sessionStaffId');
+      localStorage.removeItem('sessionStaffName');
+      localStorage.removeItem('role'); // เผื่อโค้ดเก่าใช้อยู่
+      location.replace('login.html');  // ป้องกันย้อนกลับด้วยปุ่ม Back
+    }
+  </script>
+
+</body>
+</html>

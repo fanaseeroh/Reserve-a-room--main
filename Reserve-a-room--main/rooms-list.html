@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>ห้องเรียน/ห้องประชุม — สถานะปัจจุบัน & รายการถัดไป</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body{background:#fff7fb}
+    .muted{color:#6b7280}
+    .status{display:inline-block;padding:.25rem .6rem;border-radius:999px;font-size:12px;font-weight:700}
+    .ok{background:#ecfdf5;color:#065f46}
+    .busy{background:#fff1f2;color:#9f1239}
+    .card{background:#fff;border:1px solid #f3d0df;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(248,113,166,.08);transition:transform .18s, box-shadow .18s}
+    .card:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(248,113,166,.15)}
+    .chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #fce7f3;border-radius:999px;padding:4px 8px;font-size:12px}
+    /* Popup */
+    .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}
+    .sheet{width:100%;max-width:680px;background:#fff;border-radius:16px;box-shadow:0 22px 44px rgba(0,0,0,.25);overflow:hidden;animation:pop .15s ease-out}
+    @keyframes pop{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+    .sheet-head{padding:14px 18px;border-bottom:1px solid #f3d0df;display:flex;justify-content:space-between;align-items:center}
+    .sheet-body{padding:14px 18px;max-height:60vh;overflow:auto}
+    .sheet-foot{padding:12px 18px;border-top:1px solid #f3d0df;display:flex;justify-content:flex-end;gap:8px}
+    .next-item{display:block;padding:12px;border-radius:10px;border:1px solid #f3f4f6;background:#fff;margin-bottom:10px;transition:background .15s, border-color .15s}
+    .next-item:hover{background:#fff8fb;border-color:#fbcfe8}
+  </style>
+</head>
+<body class="p-5 font-sans">
+  <div class="max-w-7xl mx-auto">
+
+    <!-- หัวข้อกึ่งกลาง -->
+    <h1 class="text-2xl font-bold text-center mb-3">รายการห้อง</h1>
+
+    <!-- Toolbar สไตล์เดียวกับหน้าปฏิทิน: ซ้าย=สถานะ/อัปเดต ขวา=ปุ่มต่าง ๆ -->
+    <div class="flex items-center justify-between mb-4">
+      <div class="text-xs muted">
+        ทั้งหมด <b id="count">0</b>
+        <span class="mx-1">|</span>
+        อัปเดตล่าสุด: <span id="lastSync">—</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="refreshBtn" class="px-3 py-2 rounded-lg bg-pink-600 text-white hover:bg-pink-700">รีเฟรช</button>
+        <button type="button"
+                onclick="location.href='หน้าหลัก.html'"
+                class="px-4 py-2 rounded-lg bg-sky-600 text-white hover:bg-sky-700">
+          ← กลับหน้าแรก
+        </button>
+      </div>
+    </div>
+
+    <!-- ช่องค้นหา (แถวถัดลงมา กึ่งกลาง) -->
+    <div class="flex justify-center mb-6">
+      <input id="search" class="border rounded-lg px-3 py-2 w-80 sm:w-96" placeholder="ค้นหาเลขห้อง/ชื่อ/คำอธิบาย">
+    </div>
+
+    <main id="grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></main>
+  </div>
+
+  <!-- Popup: รายการถัดไปของห้อง -->
+  <div id="popup" class="backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="sheet" role="document" aria-labelledby="popupTitle">
+      <div class="sheet-head">
+        <div>
+          <div id="popupTitle" class="text-lg font-semibold">รายการถัดไป</div>
+          <div id="popupSub" class="text-sm muted"></div>
+        </div>
+        <button id="popupClose" class="px-3 py-1 rounded border">ปิด</button>
+      </div>
+      <div id="popupBody" class="sheet-body"><!-- ใส่รายการถัดไป --></div>
+      <div class="sheet-foot">
+        <a id="goBookingBtn"
+           class="px-3 py-2 rounded bg-pink-600 text-white hover:bg-pink-700"
+           href="booking.html">ไปหน้าฟอร์มการจอง</a>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ====== คีย์ localStorage ====== */
+const LS_ROOMS = 'rooms';
+const LS_BOOKINGS = 'approvedBookings';
+
+/* ====== DOM ====== */
+const $ = (id) => document.getElementById(id);
+const grid = $('grid');
+const search = $('search');
+const countEl = $('count');
+const lastSyncEl = $('lastSync');
+const refreshBtn = $('refreshBtn');
+
+const popup = $('popup');
+const popupTitle = $('popupTitle');
+const popupSub = $('popupSub');
+const popupBody = $('popupBody');
+const popupClose = $('popupClose');
+const goBookingBtn = $('goBookingBtn');
+
+/* ====== Utils ====== */
+function escapeHtml(s){ if(s==null) return ''; return s.toString().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+function toThaiDigitsAscii(s){
+  const map = {'๐':'0','๑':'1','๒':'2','๓':'3','๔':'4','๕':'5','๖':'6','๗':'7','๘':'8','๙':'9'};
+  return (s||'').toString().replace(/[๐-๙]/g, ch => map[ch] ?? ch);
+}
+function normAlnum(s){ return toThaiDigitsAscii(s).toLowerCase().replace(/[^a-z0-9]/g,''); }
+function formatDT(iso){ const d = new Date(iso); return isNaN(d)? (iso||'-') : d.toLocaleString('th-TH'); }
+function loadRooms(){ try{ return JSON.parse(localStorage.getItem(LS_ROOMS)||'[]'); }catch(_){ return []; } }
+function loadApproved(){ try{ return JSON.parse(localStorage.getItem(LS_BOOKINGS)||'[]'); }catch(_){ return []; } }
+function isValidISO(d){ const x=new Date(d); return x instanceof Date && !isNaN(x); }
+function isActive(b, now=new Date()){
+  if(!b || !isValidISO(b.start) || !isValidISO(b.end)) return false;
+  const s=new Date(b.start), e=new Date(b.end);
+  return s <= now && now < e;
+}
+
+/* กรองเฉพาะ “เลขห้องเดียวกัน” */
+function matchByRoomNumber(bRoomText, roomNumber){
+  const rnRaw = (roomNumber||'').toString();
+  if(!rnRaw) return false;
+  const rn = normAlnum(rnRaw);
+  const rnNo0 = rn.replace(/^0+/, '');
+  const tokens = toThaiDigitsAscii(bRoomText||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.some(t=>{
+    const tn = t.replace(/[^a-z0-9]/g,'');
+    const tnNo0 = tn.replace(/^0+/, '');
+    return (tn && (tn === rn || tnNo0 === rnNo0));
+  });
+}
+
+/* หารายการของห้อง (ด้วยเลขห้อง) */
+function getBookingsForRoomNo(roomNumber){
+  const all = loadApproved().filter(b => isValidISO(b.start) && isValidISO(b.end));
+  const related = all.filter(b => matchByRoomNumber(b.room || b.roomName || b.location || '', roomNumber));
+  related.sort((a,b)=> new Date(a.start) - new Date(b.start));
+  return related;
+}
+
+/* ====== Render การ์ดห้อง ====== */
+function renderGrid(filter=''){
+  const q = (filter||'').toLowerCase().trim();
+  const rooms = loadRooms().slice().sort((a,b)=>{
+    const AB = ((a.building||'')+' '+(a.roomNumber||'')).trim();
+    const BB = ((b.building||'')+' '+(b.roomNumber||'')).trim();
+    return AB.localeCompare(BB, 'th', {numeric:true});
+  });
+
+  grid.innerHTML = '';
+  let shown = 0;
+
+  const now = new Date();
+
+  rooms.forEach(r=>{
+    const roomLabel = ((r.building? r.building+' ':'') + (r.roomNumber||'')).trim();
+    const searchable = [
+      r.roomNumber||'',
+      r.roomName||'',
+      roomLabel,
+      r.description||'',
+      r.equipment||'',
+    ].join(' ').toLowerCase();
+
+    if(q && !searchable.includes(q)) return;
+
+    const bookings = getBookingsForRoomNo(r.roomNumber);
+    const active = bookings.find(b => isActive(b, now));
+    const next = bookings.find(b => new Date(b.start) > now);
+
+    const card = document.createElement('article');
+    card.className = 'card cursor-pointer';
+    card.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-2xl font-extrabold tracking-wide">ห้อง ${escapeHtml(r.roomNumber || '-')}</div>
+          <div class="text-sm muted">${escapeHtml(r.building || '')}</div>
+        </div>
+        <div>
+          <span class="status ${active ? 'busy':'ok'}">${active ? 'ไม่ว่าง':'ว่าง'}</span>
+        </div>
+      </div>
+
+      <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
+        <div class="chip"><span>ที่นั่ง</span><b>${r.capacity ?? '-'}</b></div>
+        <div class="chip"><span>อาจารย์</span><b>${escapeHtml(r.advisor||'-')}</b></div>
+        <div class="col-span-2 text-xs muted">${escapeHtml(r.description||'')}</div>
+        <div class="col-span-2 text-xs"><b>อุปกรณ์:</b> ${escapeHtml(r.equipment||'-')}</div>
+      </div>
+
+      <div class="mt-3 text-xs">
+        ${ next
+            ? `<div class="muted">ถัดไป: <b>${escapeHtml(next.name||next.title||'การจอง')}</b> • ${formatDT(next.start)}</div>`
+            : `<div class="muted">ยังไม่มีรายการถัดไป</div>`
+        }
+      </div>
+
+      <div class="mt-3">
+        <button class="w-full py-2 rounded-lg bg-pink-50 hover:bg-pink-100 border border-pink-200 text-pink-700">
+          ดูรายการถัดไป
+        </button>
+      </div>
+    `;
+
+    // คลิกการ์ดหรือปุ่ม -> เปิด popup รายการถัดไปของ "เลขห้องนี้"
+    card.addEventListener('click', (e)=>{
+      if(e.target.tagName === 'BUTTON' || e.currentTarget === card) {
+        openPopupForRoom(r);
+      }
+    });
+
+    grid.appendChild(card);
+    shown++;
+  });
+
+  countEl.textContent = shown;
+  lastSyncEl.textContent = new Date().toLocaleString('th-TH');
+}
+
+/* ====== Popup: รายการถัดไปของห้อง ====== */
+function openPopupForRoom(room){
+  const roomNum = room.roomNumber || '-';
+  const roomBld = room.building || '';
+  popupTitle.textContent = `รายการถัดไป — ห้อง ${roomNum}`;
+  popupSub.textContent = roomBld ? `อาคาร/กลุ่ม: ${roomBld}` : '';
+
+  // ตั้งค่า href ของปุ่มล่างให้ลิงก์ไป booking.html เสมอ
+  goBookingBtn.href = buildBookingURL({roomNumber:roomNum, building:roomBld});
+
+  const now = new Date();
+  const related = getBookingsForRoomNo(roomNum);
+  const upcoming = related.filter(b => new Date(b.start) > now).slice(0, 20);
+
+  popupBody.innerHTML = '';
+
+  if(!upcoming.length){
+    popupBody.innerHTML = `<div class="text-sm muted">ไม่มีการจองถัดไปสำหรับเลขห้องนี้</div>`;
+  }else{
+    upcoming.forEach(b=>{
+      const href = buildBookingURL({
+        roomNumber: roomNum,
+        building: roomBld,
+        start: b.start,
+        end: b.end
+      });
+      const a = document.createElement('a');
+      a.className = 'next-item';
+      a.href = href;             // คลิกรายการ -> ไป booking.html
+      a.innerHTML = `
+        <div class="font-medium">${escapeHtml(b.name || b.title || 'การจอง')}</div>
+        <div class="text-xs muted">จากปฏิทิน: ${escapeHtml(b.room || '-')}</div>
+        <div class="text-sm">${formatDT(b.start)} → ${formatDT(b.end)}</div>
+        ${b.phone ? `<div class="text-xs mt-1">โทร: ${escapeHtml(b.phone)}</div>` : ''}
+      `;
+      popupBody.appendChild(a);
+    });
+  }
+
+  openPopup();
+}
+
+function buildBookingURL({roomNumber, building, start, end}){
+  const params = new URLSearchParams();
+  if(roomNumber) params.set('roomNumber', roomNumber);
+  if(building) params.set('building', building);
+  if(start) params.set('start', start);
+  if(end) params.set('end', end);
+  return `booking.html${params.toString() ? ('?'+params.toString()) : ''}`;
+}
+
+function openPopup(){
+  popup.style.display = 'flex';
+  popup.setAttribute('aria-hidden','false');
+}
+function closePopup(){
+  popup.style.display = 'none';
+  popup.setAttribute('aria-hidden','true');
+}
+popup.addEventListener('click', (e)=>{ if(e.target === popup) closePopup(); });
+popupClose.addEventListener('click', closePopup);
+
+/* ====== หา/รีเฟรช ====== */
+search.addEventListener('input', ()=> renderGrid(search.value));
+refreshBtn.addEventListener('click', ()=> renderGrid(search.value));
+setInterval(()=> renderGrid(search.value), 60000); // auto refresh
+
+// sync เมื่อแท็บอื่นอัปเดตข้อมูล
+window.addEventListener('storage', (ev)=>{
+  if(ev.key === LS_ROOMS || ev.key === LS_BOOKINGS){
+    renderGrid(search.value);
+  }
+});
+
+// เริ่มต้น
+renderGrid();
+</script>
+</body>
+</html>

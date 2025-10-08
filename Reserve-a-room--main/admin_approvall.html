@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>อนุมัติคำขอจองห้อง</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="notify.js"></script>
+</head>
+<body class="bg-pink-100 min-h-screen p-6">
+  <div class="max-w-5xl mx-auto space-y-8">
+    <!-- Header -->
+    <header class="bg-white rounded-2xl shadow p-6 flex items-center justify-between">
+      <!-- ซ้าย -->
+      <button onclick="location.href='admin.html'"
+        class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition">
+        กลับหน้าแรก
+      </button>
+
+      <!-- กลาง -->
+      <h1 class="text-2xl font-bold text-pink-700 text-center flex-1">
+        อนุมัติคำขอจองห้อง
+      </h1>
+
+      <!-- ขวา -->
+      <div class="text-right">
+        <div class="text-sm text-gray-500">รออนุมัติ</div>
+        <div class="text-3xl font-extrabold" id="pendingCount">0</div>
+      </div>
+    </header>
+
+    <!-- Pending list -->
+    <section class="bg-white rounded-2xl shadow p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-semibold">รายการคำขอที่รออนุมัติ</h2>
+      </div>
+
+      <div id="pendingList" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+
+      <div id="emptyState" class="hidden text-center text-gray-500 py-10">
+        ยังไม่มีคำขอที่รออนุมัติ
+      </div>
+    </section>
+
+    <!-- History -->
+    <section class="bg-white rounded-2xl shadow p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-semibold">ประวัติการดำเนินการ</h2>
+        <button id="clearHistoryBtn"
+          class="text-sm px-3 py-2 rounded bg-gray-100 hover:bg-gray-200">
+          ล้างประวัติทั้งหมด
+        </button>
+      </div>
+      <div id="historyList" class="divide-y"></div>
+      <div id="historyEmpty" class="hidden text-center text-gray-500 py-8">
+        ยังไม่มีประวัติการดำเนินการ
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ---------- LocalStorage Keys ----------
+    const LS_BOOKINGS = 'bookingRequests';   // รายการที่ส่งมาจากหน้าแบบฟอร์มผู้ใช้
+    const LS_ROOMS    = 'rooms';             // รายชื่ออาคาร/ห้อง
+    const LS_APPROVED = 'approvedBookings';  // บันทึกเมื่อ "อนุมัติ"
+    const LS_HISTORY  = 'approvalHistory';   // บันทึกทุกการดำเนินการ (อนุมัติ/ไม่อนุมัติ)
+
+    // ---------- Helpers ----------
+    const load = (k) => JSON.parse(localStorage.getItem(k) || '[]');
+    const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+    function loadRooms(){ return load(LS_ROOMS); }
+
+    function findRoomLabel(roomKey){
+      if(!roomKey) return null;
+      const rooms = loadRooms();
+      const r = rooms.find(x => x.key === roomKey);
+      if(!r) return null;
+      const label = `${(r.building || '').toUpperCase()} ${r.roomNumber || ''}`.trim();
+      return label || r.key || null;
+    }
+
+    function getBookings(){ return load(LS_BOOKINGS); }
+    function setBookings(arr){ save(LS_BOOKINGS, arr); }
+    function getApproved(){ return load(LS_APPROVED); }
+    function setApproved(arr){ save(LS_APPROVED, arr); }
+    function getHistory(){ return load(LS_HISTORY); }
+    function setHistory(arr){ save(LS_HISTORY, arr); }
+
+    // file -> dataURL (เก็บถาวรใน history)
+    function fileToDataURL(file){
+      return new Promise((resolve, reject)=>{
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = reject;
+        fr.readAsDataURL(file);
+      });
+    }
+
+    // ---------- Rendering ----------
+    const pendingListEl  = document.getElementById('pendingList');
+    const emptyStateEl   = document.getElementById('emptyState');
+    const pendingCountEl = document.getElementById('pendingCount');
+    const historyListEl  = document.getElementById('historyList');
+    const historyEmptyEl = document.getElementById('historyEmpty');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+    function renderPending(){
+      const bookings = getBookings();
+      pendingCountEl.textContent = bookings.length;
+
+      pendingListEl.innerHTML = '';
+      if(!bookings.length){
+        emptyStateEl.classList.remove('hidden');
+        return;
+      }
+      emptyStateEl.classList.add('hidden');
+
+      bookings.forEach((b, idx) => {
+        const roomLabel = findRoomLabel(b.roomKey) || b.roomLabel || b.room || '-';
+        const start = b.start ? new Date(b.start).toLocaleString('th-TH') : '-';
+        const end   = b.end   ? new Date(b.end).toLocaleString('th-TH')   : '-';
+        const ts    = b.timestamp ? new Date(b.timestamp).toLocaleString('th-TH') : '-';
+
+        const card = document.createElement('div');
+        card.className = 'border rounded-xl p-5 bg-gray-50 flex flex-col gap-3';
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0">
+              <div class="font-semibold text-lg truncate">${escapeHTML(b.name || '-')}</div>
+              <div class="text-gray-600 truncate">อีเมล: ${escapeHTML(b.email || '-')}</div>
+              <div class="text-gray-600 truncate">เบอร์: ${escapeHTML(b.phone || '-')}</div>
+            </div>
+            <div class="text-right text-sm text-gray-500">
+              ส่งเมื่อ<br>${ts}
+            </div>
+          </div>
+
+          <div class="text-sm grid grid-cols-1 gap-1">
+            <div><span class="text-gray-500">ห้อง:</span> ${escapeHTML(roomLabel)}</div>
+            <div><span class="text-gray-500">เริ่ม:</span> ${escapeHTML(start)}</div>
+            <div><span class="text-gray-500">สิ้นสุด:</span> ${escapeHTML(end)}</div>
+          </div>
+
+          <!-- ช่องแนบไฟล์ก่อนอนุมัติ -->
+          <div class="mt-2">
+            <label class="block text-sm font-medium text-gray-700 mb-1">ไฟล์แนบ (เช่น PDF/ภาพ)</label>
+            <input type="file" id="attach-${idx}" accept="application/pdf,image/*"
+              class="block w-full text-sm text-gray-700 file:mr-4 file:py-2 file:px-3
+                     file:rounded-md file:border-0 file:text-sm file:font-semibold
+                     file:bg-pink-100 file:text-pink-700 hover:file:bg-pink-200" />
+            <p class="text-xs text-gray-500 mt-1">* ต้องแนบไฟล์ก่อนกด "อนุมัติ"</p>
+          </div>
+
+          <div class="mt-3 flex gap-2">
+            <button class="flex-1 bg-green-600 text-white rounded-lg py-2 hover:bg-green-700"
+              data-action="approve" data-index="${idx}">
+              อนุมัติ
+            </button>
+            <button class="flex-1 bg-red-600 text-white rounded-lg py-2 hover:bg-red-700"
+              data-action="reject" data-index="${idx}">
+              ไม่อนุมัติ
+            </button>
+          </div>
+        `;
+
+        // attach events
+        card.querySelector('[data-action="approve"]').addEventListener('click', () => approve(idx));
+        card.querySelector('[data-action="reject"]').addEventListener('click', () => reject(idx));
+
+        pendingListEl.appendChild(card);
+      });
+    }
+
+    function renderHistory(){
+      const history = getHistory();
+      historyListEl.innerHTML = '';
+
+      if(!history.length){
+        historyEmptyEl.classList.remove('hidden');
+        return;
+      }
+      historyEmptyEl.classList.add('hidden');
+
+      // เรียงล่าสุดก่อน
+      history.sort((a,b) => new Date(b.processedAt) - new Date(a.processedAt));
+
+      history.forEach((h) => {
+        const row = document.createElement('div');
+        row.className = 'py-4 flex items-start justify-between gap-4';
+
+        const statusBadge =
+          h.status === 'approved'
+            ? '<span class="px-2 py-1 rounded bg-green-100 text-green-700 text-xs font-semibold">อนุมัติ</span>'
+            : '<span class="px-2 py-1 rounded bg-red-100 text-red-700 text-xs font-semibold">ไม่อนุมัติ</span>';
+
+        const start = h.start ? new Date(h.start).toLocaleString('th-TH') : '-';
+        const end   = h.end   ? new Date(h.end).toLocaleString('th-TH')   : '-';
+        const when  = h.processedAt ? new Date(h.processedAt).toLocaleString('th-TH') : '-';
+        const sent  = h.requestTimestamp ? new Date(h.requestTimestamp).toLocaleString('th-TH') : '-';
+
+        const filePart = h.fileDataUrl && h.fileName
+          ? `<a href="${h.fileDataUrl}" download="${escapeHTML(h.fileName)}"
+                target="_blank"
+                class="inline-flex items-center px-2 py-1 rounded bg-pink-100 text-pink-700 text-xs font-medium hover:bg-pink-200">
+               ดาวน์โหลดไฟล์: ${escapeHTML(h.fileName)}
+             </a>`
+          : '';
+
+        row.innerHTML = `
+          <div class="text-sm min-w-0">
+            <div class="font-medium truncate">${escapeHTML(h.name || '-')}
+              <span class="text-gray-500">(${escapeHTML(h.phone || '-')})</span>
+            </div>
+            <div class="text-gray-600 truncate">อีเมล: ${escapeHTML(h.email || '-')}</div>
+            <div class="text-gray-600">ห้อง: ${escapeHTML(h.room || '-')}</div>
+            <div class="text-gray-600">เริ่ม: ${escapeHTML(start)} | สิ้นสุด: ${escapeHTML(end)}</div>
+            <div class="text-gray-600">ส่งคำขอ: ${sent}</div>
+            ${h.note ? `<div class="text-amber-700 text-xs mt-1">หมายเหตุ: ${escapeHTML(h.note)}</div>` : ''}
+            ${filePart ? `<div class="mt-2">${filePart}</div>` : ''}
+          </div>
+          <div class="text-right">
+            <div class="mb-2">${statusBadge}</div>
+            <div class="text-xs text-gray-500">บันทึกเมื่อ<br>${when}</div>
+          </div>
+        `;
+        historyListEl.appendChild(row);
+      });
+    }
+
+    // ---------- Actions ----------
+    async function approve(index){
+      const bookings = getBookings();
+      const b = bookings[index];
+      if(!b) return;
+
+      // ตรวจไฟล์แนบ
+      const fileInput = document.getElementById(`attach-${index}`);
+      const file = fileInput?.files?.[0];
+      if(!file){
+        alert('กรุณาแนบไฟล์ก่อนอนุมัติ');
+        return;
+      }
+
+      // แปลงไฟล์เป็น dataURL เพื่อเก็บใน history (เปิดดู/ดาวน์โหลดได้หลังรีเฟรช)
+      let fileDataUrl = null;
+      try{
+        fileDataUrl = await fileToDataURL(file);
+      }catch(err){
+        alert('ไม่สามารถอ่านไฟล์แนบได้ กรุณาลองใหม่');
+        return;
+      }
+
+      const room = findRoomLabel(b.roomKey) || b.roomLabel || b.room || null;
+      const approved = getApproved();
+
+      // เก็บลง approvedBookings
+      const bookingRecord = {
+        id: 'BK-' + Date.now(),
+        name: b.name || '',
+        email: b.email || '',
+        phone: b.phone || '',
+        room: room || '-',
+        start: b.start || null,
+        end: b.end || null,
+        status: 'approved',
+        sourceKey: b.roomKey || null
+      };
+      approved.unshift(bookingRecord);
+      setApproved(approved);
+
+      // เขียนประวัติ (พร้อมไฟล์แนบ)
+      const history = getHistory();
+      history.unshift({
+        name: b.name || '',
+        email: b.email || '',
+        phone: b.phone || '',
+        room: room || '-',
+        start: b.start || null,
+        end: b.end || null,
+        status: 'approved',
+        processedAt: new Date().toISOString(),
+        note: !room ? 'ไม่พบชื่อห้องจาก rooms/label เดิม' : '',
+        fileName: file.name,
+        fileDataUrl,                  // data:...;base64,...
+        requestTimestamp: b.timestamp // เก็บเวลาที่ "ส่งคำขอ" ต้นฉบับไว้ในประวัติ
+      });
+      setHistory(history);
+
+      // ส่งอีเมลแจ้งผล (ถ้ามีอีเมลและมี Notify)
+      if (window.Notify && b.email) {
+        try {
+          const r = await Notify.sendDecision(b.email, {
+            name: b.name, email: b.email, phone: b.phone,
+            roomLabel: room, start: b.start, end: b.end,
+            status: 'approved'
+          });
+          if (r?.ok) {
+            alert('ส่งอีเมลแจ้งผู้จองเรียบร้อย ✅');
+            console.log('send-mail response:', r);
+          } else {
+            alert('ส่งอีเมลไม่สำเร็จ ❌ (ดู Console)');
+            console.warn('send-mail response:', r);
+          }
+        } catch (e) {
+          alert('ส่งอีเมลไม่สำเร็จ ❌');
+          console.error(e);
+        }
+      }
+
+      // เอาออกจากรออนุมัติ
+      bookings.splice(index, 1);
+      setBookings(bookings);
+
+      // re-render
+      renderPending();
+      renderHistory();
+    }
+
+    async function reject(index){
+      const bookings = getBookings();
+      const b = bookings[index];
+      if(!b) return;
+
+      const reason = prompt('กรุณากรอกเหตุผลที่ไม่อนุมัติ (จะแจ้งให้ผู้ขอทราบ):', '') || '';
+
+      // เขียนประวัติ (ไม่เพิ่มใน approvedBookings)
+      const room = findRoomLabel(b.roomKey) || b.roomLabel || b.room || null;
+      const history = getHistory();
+      history.unshift({
+        name: b.name || '',
+        email: b.email || '',
+        phone: b.phone || '',
+        room: room || '-',
+        start: b.start || null,
+        end: b.end || null,
+        status: 'rejected',
+        processedAt: new Date().toISOString(),
+        requestTimestamp: b.timestamp,
+        note: reason ? `เหตุผล: ${reason}` : ''
+      });
+      setHistory(history);
+
+      // ส่งอีเมลแจ้งผล (ถ้ามีอีเมลและมี Notify)
+      if (window.Notify && b.email) {
+        try {
+          const r = await Notify.sendDecision(b.email, {
+            name: b.name, email: b.email, phone: b.phone,
+            roomLabel: room, start: b.start, end: b.end,
+            status: 'rejected', reason
+          });
+          if (r?.ok) {
+            alert('ส่งอีเมลแจ้งผู้จองเรียบร้อย ✅');
+            console.log('send-mail response:', r);
+          } else {
+            alert('ส่งอีเมลไม่สำเร็จ ❌ (ดู Console)');
+            console.warn('send-mail response:', r);
+          }
+        } catch (e) {
+          alert('ส่งอีเมลไม่สำเร็จ ❌');
+          console.error(e);
+        }
+      }
+
+      // เอาออกจากรออนุมัติ
+      bookings.splice(index, 1);
+      setBookings(bookings);
+
+      // re-render
+      renderPending();
+      renderHistory();
+    }
+
+    // ---------- Utils ----------
+    function escapeHTML(s){
+      return String(s ?? '')
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;')
+        .replace(/'/g,'&#39;');
+    }
+
+    // ---------- Events ----------
+    clearHistoryBtn.addEventListener('click', () => {
+      const history = getHistory();
+      if(!history.length){
+        alert('ยังไม่มีประวัติให้ล้าง');
+        return;
+      }
+      if(confirm(`ยืนยันล้างประวัติทั้งหมด (${history.length} รายการ) ?`)){
+        localStorage.removeItem(LS_HISTORY);
+        renderHistory();
+      }
+    });
+
+    // ---------- Init ----------
+    renderPending();
+    renderHistory();
+  </script>
+</body>
+</html>

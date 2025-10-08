@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>หน้าหลัก</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-pink-100 min-h-screen flex flex-col">
+
+  <!-- แถบเมนูบน -->
+  <header class="bg-pink-600 shadow-md p-4 relative flex items-center justify-between">
+    <!-- โลโก้ -->
+    <div class="flex items-center space-x-3">
+      <img src="https://abi.tsu.ac.th/upload/header/doc_20240104_172837.png" alt="TSU Logo" class="h-24 w-25 object-contain" />
+    </div>
+
+    <!-- หัวข้อกลางจอ -->
+    <h1 class="absolute left-1/2 transform -translate-x-1/2 text-4xl font-bold text-white">ระบบจองห้อง</h1>
+
+    <!-- ปุ่มล็อกอิน -->
+    <a href="login.html" class="px-5 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-lg font-semibold">ล็อกอิน</a>
+  </header>
+
+  <!-- เนื้อหาหลัก -->
+  <main class="flex-grow flex items-center justify-center mt-10">
+    <div class="flex space-x-16">
+
+      <!-- ปุ่มจองห้อง -->
+      <button onclick="location.href='booking.html'" class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_1.png" alt="จองห้อง" class="w-36 h-36" />
+        <div class="text-blue-600 font-bold mt-2 text-lg">จองห้อง</div>
+      </button>
+
+      <!-- ปุ่มตรวจสอบห้อง -->
+      <button onclick="location.href='user_calendar.html'" class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_2.png" alt="ตรวจสอบห้อง" class="w-36 h-36" />
+        <div class="text-purple-700 font-bold mt-2 text-lg">ปฎิทินการจอง</div>
+      </button>
+
+      <!-- ปุ่มผลการอนุมัติ -->
+      <button onclick="location.href='approval.html'" class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_3.png" alt="ผลการอนุมัติ" class="w-36 h-36" />
+        <div class="text-green-700 font-bold mt-2 text-lg">ผลการอนุมัติ</div>
+      </button>
+
+      <button onclick="location.href='rooms-list.html'" class="flex flex-col items-center hover:scale-105 transition transform duration-200">
+        <img src="assets/Image_4.png" alt="ผลการอนุมัติ" class="w-36 h-36" />
+        <div class="text-yellow-600 font-bold mt-2 text-lg">รายการห้อง</div>
+      </button>
+
+    </div>
+  </main>
+
+</body>
+</html>

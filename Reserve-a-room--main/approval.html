@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ผลการอนุมัติ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-pink-100 min-h-screen p-6">
+  <div class="max-w-4xl mx-auto bg-white p-6 rounded-xl shadow-lg space-y-6">
+
+    <!-- แถวหัวข้อ + ปุ่มกลับหน้าแรก (หัวข้อกึ่งกลางจริง) -->
+    <div class="relative flex items-center justify-center">
+      <button
+        type="button"
+        onclick="location.href='หน้าหลัก.html'"
+        class="absolute left-0 top-1/2 -translate-y-1/2 px-4 py-2 rounded-lg bg-sky-600 text-white hover:bg-sky-700"
+        aria-label="กลับหน้าแรก"
+      >
+        ← กลับหน้าแรก
+      </button>
+      <h2 class="text-2xl font-bold text-gray-800 text-center">
+        ผลการอนุมัติแบบฟอร์มจองห้อง
+      </h2>
+    </div>
+
+    <!-- ค้นหา -->
+    <form onsubmit="searchApproval(event)" class="flex flex-col sm:flex-row gap-4 items-center justify-center">
+      <input
+        type="text"
+        id="searchInput"
+        placeholder="กรอกชื่อหรือเบอร์โทร"
+        class="flex-1 border rounded-lg px-4 py-2 w-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+        required
+      />
+      <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+        ค้นหา
+      </button>
+    </form>
+
+    <!-- ผลลัพธ์ -->
+    <div id="results" class="space-y-4 mt-4"></div>
+  </div>
+
+<script>
+  const LS_APPROVALS = 'approvalHistory';
+  const LS_REQUESTS  = 'bookingRequests';
+
+  const loadApprovals = () => JSON.parse(localStorage.getItem(LS_APPROVALS) || '[]');
+  const loadRequests  = () => JSON.parse(localStorage.getItem(LS_REQUESTS)  || '[]');
+
+  const safe = (s) => (s ?? '').toString();
+  const fmt = {
+    toThai(d){ return isNaN(d) ? '-' : d.toLocaleString('th-TH'); },
+    isoToThai(s){ return fmt.toThai(new Date(s)); },
+    msToThai(ms){ return fmt.toThai(new Date(Number(ms))); }
+  };
+  function normName(s){ return safe(s).trim().toLowerCase().replace(/\s+/g,' '); }
+  function normPhone(s){ return safe(s).replace(/\D/g,''); }
+
+  function escapeHTML(s){
+    return String(s ?? '')
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;')
+      .replace(/'/g,'&#39;');
+  }
+
+  function openDataUrlInNewTab(dataUrl){
+    fetch(dataUrl)
+      .then(res => res.blob())
+      .then(blob => {
+        const url = URL.createObjectURL(blob);
+        const win = window.open(url, '_blank', 'noopener');
+        if (!win) alert('เบราว์เซอร์บล็อกป๊อปอัพ กรุณาอนุญาตการเปิดแท็บใหม่');
+      })
+      .catch(() => alert('ไม่สามารถเปิดไฟล์ได้'));
+  }
+
+  function getApprovalRequestTs(entry){
+    const cand = entry?.requestTimestamp ?? null;
+    if (!cand) return null;
+    if (/^\d+$/.test(String(cand))) return Number(cand);
+    const d = new Date(cand);
+    return isNaN(d) ? null : d.getTime();
+  }
+
+  function getRequestTimestamp(req){
+    const cand = req?.timestamp ?? req?.submittedAt ?? req?.createdAt ?? null;
+    if (cand == null) return null;
+    if (/^\d+$/.test(String(cand))) return Number(cand);
+    const dt = new Date(cand);
+    return isNaN(dt) ? null : dt.getTime();
+  }
+
+  function findRequestFor(approval, requests) {
+    const aName  = normName(approval.name);
+    const aPhone = normPhone(approval.phone);
+
+    const exact = requests.filter(r =>
+      normName(r.name)  === aName &&
+      normPhone(r.phone) === aPhone
+    ).sort((a,b) => (getRequestTimestamp(b) || 0) - (getRequestTimestamp(a) || 0));
+    if (exact[0]) return exact[0];
+
+    const byPhone = requests.filter(r => aPhone && normPhone(r.phone) === aPhone)
+                            .sort((a,b) => (getRequestTimestamp(b) || 0) - (getRequestTimestamp(a) || 0));
+    if (byPhone[0]) return byPhone[0];
+
+    const byName = requests.filter(r => aName && normName(r.name).includes(aName))
+                           .sort((a,b) => (getRequestTimestamp(b) || 0) - (getRequestTimestamp(a) || 0));
+    return byName[0] || null;
+  }
+
+  function pickDisplayData(approval, req) {
+    const room  = approval.room  || req?.roomLabel || req?.room || '';
+    let   date  = approval.date  || '';
+    let   start = approval.start || '';
+    let   end   = approval.end   || '';
+
+    if (!date && req?.start) {
+      const sd = new Date(req.start);
+      if (!isNaN(sd)) {
+        const y = sd.getFullYear(), m = String(sd.getMonth()+1).padStart(2,'0'), d = String(sd.getDate()).padStart(2,'0');
+        date = `${y}-${m}-${d}`;
+      }
+    }
+    if (!start && req?.start) {
+      const s = new Date(req.start);
+      if (!isNaN(s)) start = `${String(s.getHours()).padStart(2,'0')}:${String(s.getMinutes()).padStart(2,'0')}`;
+    }
+    if (!end && req?.end) {
+      const e = new Date(req.end);
+      if (!isNaN(e)) end = `${String(e.getHours()).padStart(2,'0')}:${String(e.getMinutes()).padStart(2,'0')}`;
+    }
+    return { room, date, start, end, fromRequest: !(approval.room||approval.date||approval.start||approval.end) && !!req };
+  }
+
+  function statusPill(status){
+    const map = {
+      pending: { text:'รอการอนุมัติ', class:'bg-yellow-100 text-yellow-700' },
+      approved:{ text:'อนุมัติแล้ว',   class:'bg-green-100 text-green-700'  },
+      rejected:{ text:'ไม่อนุมัติ',     class:'bg-red-100 text-red-700'     }
+    };
+    const s = map[status] || { text:'รอดำเนินการ', class:'bg-gray-100 text-gray-700' };
+    return `<span class="px-2 py-1 rounded-full text-xs font-semibold ${s.class}">${s.text}</span>`;
+  }
+
+  function renderCard(container, entry, picked, req) {
+    const id = 'detail-' + Math.random().toString(36).slice(2);
+    const name  = safe(entry.name);
+    const phone = safe(entry.phone);
+
+    const hasFile = !!(entry.fileDataUrl && entry.fileName);
+    const fileControlsHTML = hasFile ? `
+      <div class="flex gap-2">
+        <button class="view-file-btn inline-flex items-center px-2 py-1 rounded bg-pink-600 text-white text-xs hover:bg-pink-700">
+          ดูไฟล์
+        </button>
+        <a class="download-file-btn inline-flex items-center px-2 py-1 rounded bg-pink-100 text-pink-700 text-xs hover:bg-pink-200"
+           href="${entry.fileDataUrl}" download="${escapeHTML(entry.fileName)}">
+          ดาวน์โหลดไฟล์
+        </a>
+      </div>
+    ` : `<span class="text-gray-400">ไม่มีไฟล์แนบ</span>`;
+
+    const reqTsFromApproval = getApprovalRequestTs(entry);
+    const reqTsFromRequest  = getRequestTimestamp(req);
+    const usedReqTs = (reqTsFromApproval != null) ? reqTsFromApproval : reqTsFromRequest;
+    const requestedAt = (usedReqTs != null) ? fmt.msToThai(usedReqTs) : '-';
+
+    const decidedAt =
+      entry.processedAt ? fmt.isoToThai(entry.processedAt)
+      : entry.dateApproved ? fmt.isoToThai(entry.dateApproved)
+      : entry.date ? fmt.isoToThai(entry.date)
+      : '-';
+
+    const card = document.createElement('div');
+    card.className = 'border rounded-lg bg-gray-50';
+
+    card.innerHTML = `
+      <div class="p-4 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="font-semibold truncate">${name || '-'}</div>
+          <div class="text-sm text-gray-600 truncate">${phone || '-'}</div>
+        </div>
+        <div class="flex items-center gap-3">
+          ${statusPill(entry.status)}
+          <button class="toggle-btn bg-pink-600 text-white text-sm px-3 py-1.5 rounded hover:bg-pink-700 whitespace-nowrap">
+            อ่านเพิ่มเติม
+          </button>
+        </div>
+      </div>
+
+      <div id="${id}" class="hidden border-t bg-white">
+        <div class="p-4 grid sm:grid-cols-2 gap-y-2 gap-x-6 text-sm">
+          <div>ห้อง: <b>${escapeHTML(picked.room || '-')}</b></div>
+          <div>วันที่ขอใช้: <b>${escapeHTML(requestedAt)}</b></div>
+          <div>เวลาเริ่ม: <b>${escapeHTML(picked.start || '-')}</b></div>
+          <div>เวลาสิ้นสุด: <b>${escapeHTML(picked.end || '-')}</b></div>
+          <div class="sm:col-span-2">ไฟล์: ${fileControlsHTML}</div>
+          <div class="sm:col-span-2">วันที่ดำเนินการ: ${escapeHTML(decidedAt)}</div>
+          ${picked.fromRequest ? `<div class="sm:col-span-2 text-gray-500 mt-1">* ข้อมูลห้อง/วัน/เวลาอ้างอิงจากคำขอที่ส่งเข้ามา</div>` : ''}
+        </div>
+      </div>
+    `;
+
+    const btn = card.querySelector('.toggle-btn');
+    const detail = card.querySelector('#'+id);
+    btn.addEventListener('click', () => {
+      const isHidden = detail.classList.contains('hidden');
+      detail.classList.toggle('hidden');
+      btn.textContent = isHidden ? 'ซ่อนรายละเอียด' : 'อ่านเพิ่มเติม';
+    });
+
+    if (hasFile) {
+      const viewBtn = card.querySelector('.view-file-btn');
+      viewBtn.addEventListener('click', () => openDataUrlInNewTab(entry.fileDataUrl));
+    }
+
+    container.appendChild(card);
+  }
+
+  function searchApproval(event) {
+    event.preventDefault();
+    const query = document.getElementById("searchInput").value.trim().toLowerCase();
+    const resultDiv = document.getElementById("results");
+    resultDiv.innerHTML = "";
+
+    const approvals = loadApprovals();
+    const requests  = loadRequests();
+
+    const results = approvals.filter(entry =>
+      safe(entry.name).toLowerCase().includes(query) ||
+      safe(entry.phone).includes(query)
+    );
+
+    if (!results.length) {
+      resultDiv.innerHTML = "<p class='text-center text-red-600'>ไม่พบข้อมูลที่ตรงกับการค้นหา</p>";
+      return;
+    }
+
+    results.forEach(entry => {
+      const req = findRequestFor(entry, requests);
+      const picked = pickDisplayData(entry, req);
+      renderCard(resultDiv, entry, picked, req);
+    });
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>แบบฟอร์มจองห้อง</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .ac-wrap{position:relative}
+    .ac-list{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #e5e7eb;border-radius:.5rem;margin-top:.25rem;max-height:220px;overflow:auto;box-shadow:0 10px 25px rgba(0,0,0,.08)}
+    .ac-item{padding:.5rem .75rem;cursor:pointer}
+    .ac-item:hover,.ac-item.active{background:#fee2e2}
+  </style>
+</head>
+
+<body class="bg-pink-100 min-h-screen flex items-center justify-center p-4">
+
+  <form id="bookingForm" class="bg-white p-8 rounded-2xl shadow-lg w-full max-w-xl space-y-6">
+    <h2 class="text-2xl font-bold text-center text-gray-800">แบบฟอร์มจองห้อง</h2>
+
+    <!-- ชื่อ -->
+    <div>
+      <label class="block mb-1 text-gray-700">ชื่อผู้จอง</label>
+      <input type="text" name="name" required
+             class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+    </div>
+
+    <!-- เบอร์โทร -->
+    <div>
+      <label class="block mb-1 text-gray-700">เบอร์โทร</label>
+      <input type="tel" name="phone" id="phone" inputmode="tel" autocomplete="tel"
+             placeholder="เช่น เบอร์ภายใน, เบอร์มือถือ" required
+             class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <p id="phoneError" class="mt-1 text-sm text-red-600 hidden">
+        กรอกได้: เบอร์ภายใน 4 หลัก หรือ เบอร์บ้านขึ้นต้น 02 (รวม 9–10 หลัก) หรือ มือถือ 10 หลักขึ้นต้น 06/08/09
+      </p>
+    </div>
+
+    <!-- อีเมล -->
+    <div>
+      <label class="block mb-1 text-gray-700">อีเมล</label>
+      <input type="email" name="email" id="email" required
+             placeholder="name@example.com"
+             class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+      <p id="emailError" class="mt-1 text-sm text-red-600 hidden">กรุณากรอกอีเมลให้ถูกต้อง</p>
+    </div>
+
+    <!-- วันเวลา: เริ่ม + สิ้นสุด -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block mb-1 text-gray-700">วันเวลาเริ่มจอง</label>
+        <input type="datetime-local" name="start" required
+               class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+      <div>
+        <label class="block mb-1 text-gray-700">วันเวลาสิ้นสุดการจอง</label>
+        <input type="datetime-local" name="end" required
+               class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      </div>
+    </div>
+
+    <!-- เลือกห้อง -->
+    <div>
+      <label class="block mb-1 text-gray-700">ห้องที่ต้องการจอง</label>
+      <select name="roomKey" id="roomSelect" required
+              class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onchange="onRoomChanged()">
+        <option value="">-- เลือกห้อง --</option>
+      </select>
+      <p id="noRoomsHint" class="text-sm text-red-600 mt-2 hidden">
+        * ยังไม่มีรายการห้อง โปรดให้เจ้าหน้าที่เพิ่มห้องก่อน
+      </p>
+    </div>
+
+    <!-- รายละเอียดห้อง -->
+    <div id="roomDetails" class="hidden">
+      <label class="block mb-1 text-gray-700">รายละเอียดห้อง</label>
+      <textarea id="roomDetailsText" readonly
+        class="w-full border bg-gray-100 rounded-lg px-4 py-2 text-sm"></textarea>
+    </div>
+
+    <!-- วัตถุประสงค์ -->
+    <div class="ac-wrap">
+      <label class="block mb-1 text-gray-700">วัตถุประสงค์การใช้งาน</label>
+      <input id="purposeInput" type="text" placeholder="เช่น ประชุม, การเรียนการสอน, อบรม/สัมมนา"
+             class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" autocomplete="off">
+      <div class="ac-list hidden" id="purposeList"></div>
+      <p class="text-xs text-gray-500 mt-1"></p>
+    </div>
+
+    <!-- อุปกรณ์ -->
+    <div class="ac-wrap">
+      <label class="block mb-1 text-gray-700">อุปกรณ์/เครื่องมือที่ต้องการขอใช้ </label>
+      <input id="toolsInput" type="text" placeholder="พิมพ์เพื่อค้นหา เลือกหลายรายการ คั่นด้วย ,"
+             class="w-full border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" autocomplete="off">
+      <div class="ac-list hidden" id="toolsList"></div>
+      <p class="text-xs text-gray-500 mt-1"></p>
+    </div>
+
+    <!-- Hidden fields -->
+    <input type="hidden" name="timestamp" id="timestampField">
+    <input type="hidden" name="roomLabel" id="roomLabelField">
+
+    <!-- ปุ่มส่ง + ปุ่มกลับหน้าแรก -->
+    <div class="text-center">
+      <button type="submit"
+              class="bg-blue-600 text-white px-6 py-3 rounded-xl hover:bg-blue-700 transition">
+        ส่งคำขอจอง
+      </button>
+
+      <!-- ปุ่มกลับหน้าแรก (อยู่ใต้ปุ่มส่งคำขอ) -->
+      <div class="mt-3">
+        <button type="button"
+                onclick="location.href='หน้าหลัก.html'"
+                class="bg-sky-600 text-white px-6 py-3 rounded-xl hover:bg-sky-700 transition">
+          ← กลับหน้าแรก
+        </button>
+      </div>
+    </div>
+
+    <div id="statusMessage" class="text-center text-lg font-semibold mt-4"></div>
+  </form>
+
+  <script>
+    const LS_ROOMS = 'rooms';
+    const LS_BOOKING_REQUESTS = 'bookingRequests';
+    const LS_APPROVED = 'approvedBookings';
+
+    const PURPOSE_DEFAULTS = [
+      'ประชุม','การเรียนการสอน','อบรม/สัมมนา','กิจกรรมนิสิต',
+      'สอบ','วิจัย/นำเสนอผลงาน','นิทรรศการ/แสดงผลงาน','ซ้อมการแสดง','อื่นๆ','บริการวิชาการ'
+    ];
+    const TOOL_DEFAULTS = [
+      'โปรเจคเตอร์','ระบบเสียง/ไมโครโฟน','กล้องบันทึกภาพ/ถ่ายทอดสด',
+      'ไวท์บอร์ด/ปากกา','อินเทอร์เน็ต/Wi-Fi','สาย HDMI','ปลั๊กพ่วง/รางปลั๊ก',
+      'คอมพิวเตอร์ตั้งโต๊ะ','โน้ตบุ๊ก','เครื่องชี้เลเซอร์','อื่นๆ'
+    ];
+
+    const form = document.getElementById('bookingForm');
+    const statusMessage = document.getElementById('statusMessage');
+
+    const roomSelect = document.getElementById('roomSelect');
+    const roomDetails = document.getElementById('roomDetails');
+    const roomDetailsText = document.getElementById('roomDetailsText');
+    const noRoomsHint = document.getElementById('noRoomsHint');
+
+    const emailInput = document.getElementById('email');
+    const emailError = document.getElementById('emailError');
+
+    const phoneInput = document.getElementById('phone');
+    const phoneError = document.getElementById('phoneError');
+
+    const purposeInput = document.getElementById('purposeInput');
+    const purposeList  = document.getElementById('purposeList');
+    const toolsInput   = document.getElementById('toolsInput');
+    const toolsList    = document.getElementById('toolsList');
+
+    const timestampField = document.getElementById('timestampField');
+    const roomLabelField = document.getElementById('roomLabelField');
+
+    let roomMap = new Map();
+    let roomLabelMap = new Map();
+
+    function attachAutocompleteToCommaInput(inputEl, listEl, suggestionsInit){
+      let activeIdx = -1;
+      let suggestions = [...(suggestionsInit || [])];
+
+      function setSuggestions(arr){
+        suggestions = Array.isArray(arr) ? [...arr] : [];
+        if(!listEl.classList.contains('hidden')) showList();
+      }
+
+      function currentToken(){
+        const val = inputEl.value;
+        const parts = val.split(',');
+        const caret = inputEl.selectionStart ?? val.length;
+        let acc = 0;
+        for (let i=0;i<parts.length;i++){
+          const seg = parts[i];
+          const start = acc;
+          const end = acc + seg.length;
+          if (caret >= start && caret <= end + (i < parts.length-1 ? 1 : 0)) {
+            return {index:i, start, end, text:seg.trim()};
+          }
+          acc = end + 1;
+        }
+        return {index:parts.length-1, start:val.lastIndexOf(',')+1, end:val.length, text:parts.at(-1).trim()};
+      }
+
+      function showList(){
+        const token = currentToken().text.toLowerCase();
+        const exists = inputEl.value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+
+        let items = suggestions
+          .filter(s => s.toLowerCase().startsWith(token))
+          .filter(s => !exists.includes(s.toLowerCase()))
+          .slice(0,20);
+
+        if (!token) {
+          items = suggestions.filter(s => !exists.includes(s.toLowerCase())).slice(0,12);
+        }
+
+        listEl.innerHTML = '';
+        activeIdx = -1;
+
+        if (!items.length) {
+          listEl.classList.add('hidden');
+          return;
+        }
+
+        items.forEach((text)=>{
+          const div = document.createElement('div');
+          div.className = 'ac-item';
+          div.textContent = text;
+          div.addEventListener('mousedown', (e)=>{ e.preventDefault(); pick(text); });
+          listEl.appendChild(div);
+        });
+        listEl.classList.remove('hidden');
+      }
+
+      function pick(text){
+        const val = inputEl.value;
+        const parts = val.split(',');
+        const tk = currentToken();
+        parts[tk.index] = ' ' + text;
+        const out = parts.map(s=>s.trim()).filter(s=>s.length>0).join(', ');
+        inputEl.value = out.endsWith(',') ? out : out + ', ';
+        listEl.classList.add('hidden');
+        inputEl.focus();
+        inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+      }
+
+      function moveActive(dir){
+        const items = Array.from(listEl.querySelectorAll('.ac-item'));
+        if (!items.length) return;
+        activeIdx = (activeIdx + dir + items.length) % items.length;
+        items.forEach((el,i)=>el.classList.toggle('active', i===activeIdx));
+      }
+
+      inputEl.addEventListener('input', showList);
+      inputEl.addEventListener('focus', showList);
+      inputEl.addEventListener('blur', ()=> setTimeout(()=>listEl.classList.add('hidden'), 120));
+      inputEl.addEventListener('keydown', (e)=>{
+        if (listEl.classList.contains('hidden')) return;
+        if (e.key === 'ArrowDown'){ e.preventDefault(); moveActive(1); }
+        else if (e.key === 'ArrowUp'){ e.preventDefault(); moveActive(-1); }
+        else if (e.key === 'Enter' || e.key === 'Tab'){
+          const items = Array.from(listEl.querySelectorAll('.ac-item'));
+          if (items.length){
+            e.preventDefault();
+            const text = activeIdx>=0 ? items[activeIdx].textContent : items[0].textContent;
+            pick(text);
+          }
+        } else if (e.key === 'Escape'){
+          listEl.classList.add('hidden');
+        }
+      });
+
+      return { updateSuggestions: setSuggestions };
+    }
+
+    const purposeAC = attachAutocompleteToCommaInput(purposeInput, purposeList, PURPOSE_DEFAULTS);
+    const toolsAC   = attachAutocompleteToCommaInput(toolsInput, toolsList, TOOL_DEFAULTS);
+
+    function loadRoomsToSelect() {
+      const rooms = JSON.parse(localStorage.getItem(LS_ROOMS) || '[]');
+      roomMap.clear();
+      roomLabelMap.clear();
+      while (roomSelect.options.length > 1) roomSelect.remove(1);
+
+      if (!rooms.length) {
+        noRoomsHint.classList.remove('hidden');
+        roomSelect.disabled = true;
+        purposeAC.updateSuggestions(PURPOSE_DEFAULTS);
+        toolsAC.updateSuggestions(TOOL_DEFAULTS);
+        return;
+      }
+      noRoomsHint.classList.add('hidden');
+      roomSelect.disabled = false;
+
+      rooms.forEach(r => {
+        const label = `${(r.building || '').toUpperCase()} ${r.roomNumber || ''}`.trim();
+        const opt = document.createElement('option');
+        opt.value = r.key;
+        opt.textContent = label || r.key;
+        roomSelect.appendChild(opt);
+        roomMap.set(r.key, r);
+        roomLabelMap.set(r.key, label);
+      });
+    }
+
+    function onRoomChanged(){
+      showRoomDetails();
+      const key = roomSelect.value;
+      const r = roomMap.get(key);
+
+      const parseList = (s)=> (s||'')
+        .split(',')
+        .map(x=>x.trim())
+        .filter(Boolean);
+
+      const purposes = r ? parseList(r.purposePresets) : [];
+      const tools    = r ? parseList(r.toolPresets)    : [];
+
+      purposeAC.updateSuggestions(purposes.length ? purposes : PURPOSE_DEFAULTS);
+      toolsAC.updateSuggestions(tools.length ? tools : TOOL_DEFAULTS);
+    }
+
+    function showRoomDetails() {
+      const key = roomSelect.value;
+      const r = roomMap.get(key);
+      if (!key || !r) {
+        roomDetails.classList.add('hidden');
+        roomDetailsText.value = '';
+        return;
+      }
+      const label = roomLabelMap.get(key) || key;
+      const cap = (r.capacity != null && r.capacity !== '') ? `${r.capacity} ที่นั่ง` : '-';
+      const adv = (r.advisor || '').trim() || '-';
+      const eqp = (r.equipment || '').trim() || '-';
+
+      roomDetailsText.value =
+        `ห้อง: ${label}\n` +
+        `จำนวนที่นั่ง: ${cap}\n` +
+        `อาจารย์ประจำห้อง: ${adv}\n` +
+        `อุปกรณ์: ${eqp}`;
+
+      roomDetails.classList.remove('hidden');
+    }
+
+    function isValidEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v).trim()); }
+    emailInput.addEventListener('input', () => {
+      emailInput.classList.remove('border-red-500');
+      emailError.classList.add('hidden');
+    });
+    function ensureValidEmailOrShowError(){
+      const ok = isValidEmail(emailInput.value);
+      if (!ok){
+        emailInput.classList.add('border-red-500');
+        emailError.classList.remove('hidden');
+      }
+      return ok;
+    }
+
+    function normalizeDigits(s) { return (s || '').replace(/[^\d]/g, ''); }
+
+    // ✅ ปรับ: รองรับ 3 แบบ — ภายใน 4 หลัก / 02xxxxxxxx (9–10 หลัก) / มือถือ 10 หลัก 06/08/09
+    function isValidThaiPhone(raw) {
+      const d = normalizeDigits(raw);
+      const ext4   = /^\d{4}$/;            // ภายใน 4 หลัก
+      const land02 = /^02\d{7,8}$/;        // เบอร์บ้านขึ้นต้น 02 รวม 9–10 หลัก
+      const mobile = /^0(?:6|8|9)\d{8}$/;  // มือถือ 10 หลัก
+      return ext4.test(d) || land02.test(d) || mobile.test(d);
+    }
+
+    // คงฟอร์แมตเฉพาะมือถือ 10 หลักเท่านั้น
+    function formatIfMobile(raw) {
+      const d = normalizeDigits(raw);
+      return /^0(?:6|8|9)\d{8}$/.test(d) ? d.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1-$2-$3') : raw;
+    }
+    phoneInput.addEventListener('input', () => {
+      const formatted = formatIfMobile(phoneInput.value);
+      if (formatted !== phoneInput.value) phoneInput.value = formatted;
+      phoneInput.classList.remove('border-red-500');
+      phoneError.classList.add('hidden');
+    });
+    function ensureValidPhoneOrShowError() {
+      const ok = isValidThaiPhone(phoneInput.value);
+      if (!ok) {
+        phoneInput.classList.add('border-red-500');
+        phoneError.classList.remove('hidden');
+      } else {
+        phoneInput.classList.remove('border-red-500');
+        phoneError.classList.add('hidden');
+      }
+      return ok;
+    }
+
+    function isOverlap(newStart, newEnd, existingStart, existingEnd) {
+      return (newStart < existingEnd && newEnd > existingStart);
+    }
+    function conflictWithApproved(roomKey, roomLabel, newStart, newEnd) {
+      const approved = JSON.parse(localStorage.getItem(LS_APPROVED) || '[]');
+      if (!approved.length) return false;
+      return approved.some(ev => {
+        const evRoom = (ev.room || ev.description || '').toString().toLowerCase();
+        const label  = (roomLabel || '').toLowerCase();
+        const matchRoom = evRoom && label && (evRoom === label || evRoom.includes(label));
+        if (!matchRoom) return false;
+        const es = new Date(ev.start), ee = new Date(ev.end);
+        if (isNaN(es) || isNaN(ee)) return false;
+        return isOverlap(newStart, newEnd, es, ee);
+      });
+    }
+
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      statusMessage.textContent = '';
+      statusMessage.className = 'text-center text-lg font-semibold mt-4';
+
+      const emailOK = ensureValidEmailOrShowError();
+      const phoneOK = ensureValidPhoneOrShowError();
+      if (!emailOK || !phoneOK){
+        statusMessage.textContent = !emailOK
+          ? 'กรุณากรอกอีเมลให้ถูกต้อง'
+          : 'กรุณากรอกเบอร์โทรให้ถูกต้องตามรูปแบบที่กำหนด';
+        statusMessage.classList.add('text-red-600');
+        return;
+      }
+
+      const data = new FormData(form);
+      const name = (data.get('name') || '').trim();
+      const email= (data.get('email')|| '').trim();
+      const phone= (data.get('phone')|| '').trim();
+      const startStr = data.get('start');
+      const endStr   = data.get('end');
+      const roomKey  = data.get('roomKey');
+
+      if (!(name && email && phone && startStr && endStr && roomKey)) {
+        statusMessage.textContent = 'กรุณากรอกข้อมูลให้ครบ';
+        statusMessage.classList.add('text-red-600');
+        return;
+      }
+
+      const roomLabel = roomLabelMap.get(roomKey) || roomKey;
+      const newStart = new Date(startStr);
+      const newEnd   = new Date(endStr);
+
+      const startInput = form.querySelector('input[name="start"]');
+      const endInput   = form.querySelector('input[name="end"]');
+      startInput.classList.remove('border-red-500');
+      endInput.classList.remove('border-red-500');
+
+      if (isNaN(newStart) || isNaN(newEnd) || newEnd <= newStart) {
+        statusMessage.textContent = 'กรุณาเลือกช่วงวันเวลาให้ถูกต้อง';
+        statusMessage.classList.add('text-red-600');
+        startInput.classList.add('border-red-500');
+        endInput.classList.add('border-red-500');
+        return;
+      }
+
+      const MIN_DURATION_MS = 30 * 60 * 1000;
+      if ((newEnd - newStart) < MIN_DURATION_MS) {
+        statusMessage.textContent = 'ช่วงเวลาสั้นเกินไป (ขั้นต่ำ 30 นาที)';
+        statusMessage.classList.add('text-red-600');
+        startInput.classList.add('border-red-500');
+        endInput.classList.add('border-red-500');
+        return;
+      }
+
+      if (conflictWithApproved(roomKey, roomLabel, newStart, newEnd)) {
+        statusMessage.textContent = '❌ ส่งคำขอไม่สำเร็จ: วันเวลาดังกล่าวมีการจองแล้ว';
+        statusMessage.classList.add('text-red-600');
+        return;
+      }
+
+      const purpose = (purposeInput.value || '').replace(/\s+,/g, ',').trim().replace(/,+$/,'');
+      const equipment = (toolsInput.value || '').replace(/\s+,/g, ',').trim().replace(/,+$/,'');
+
+      const submittedAtISO = new Date().toISOString();
+      timestampField.value = submittedAtISO;
+      roomLabelField.value = roomLabel;
+
+      const list = JSON.parse(localStorage.getItem(LS_BOOKING_REQUESTS) || '[]');
+      list.push({
+        name, email, phone,
+        roomKey, roomLabel,
+        start: startStr, end: endStr,
+        timestamp: submittedAtISO,
+        purpose,
+        equipment
+      });
+      localStorage.setItem(LS_BOOKING_REQUESTS, JSON.stringify(list));
+
+      statusMessage.textContent = '✅ ส่งคำขอสำเร็จ';
+      statusMessage.classList.add('text-green-600');
+      form.reset();
+      showRoomDetails();
+      emailInput.classList.remove('border-red-500'); emailError.classList.add('hidden');
+      phoneInput.classList.remove('border-red-500'); phoneError.classList.add('hidden');
+    });
+
+    function onInitSuggestionDefaults(){
+      purposeAC.updateSuggestions(PURPOSE_DEFAULTS);
+      toolsAC.updateSuggestions(TOOL_DEFAULTS);
+    }
+    function init(){
+      onInitSuggestionDefaults();
+      loadRoomsToSelect();
+    }
+    init();
+
+    window.onRoomChanged = onRoomChanged;
+  </script>
+</body>
+</html>

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>เพิ่มห้อง</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+    /* กล่องแนะนำอุปกรณ์ */
+    .ac-wrap{position:relative}
+    .ac-list{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1px solid #e5e7eb;border-radius:.5rem;margin-top:.25rem;max-height:220px;overflow:auto;box-shadow:0 10px 25px rgba(0,0,0,.08)}
+    .ac-item{padding:.5rem .75rem;cursor:pointer}
+    .ac-item:hover,.ac-item.active{background:#fee2e2}
+  </style>
+</head>
+<body class="bg-pink-100 min-h-screen p-6">
+  <div class="relative mb-6">
+  <!-- หัวข้อให้อยู่ตรงกลาง -->
+  <h1 class="text-2xl font-bold text-center">เพิ่มห้อง</h1>
+
+  <!-- ปุ่มกลับหน้าหลัก มุมขวาบน -->
+  <button
+    onclick="location.href='admin.html'"  
+    class="absolute right-0 top-0 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
+  >
+    กลับหน้าหลัก
+  </button>
+</div>
+
+    <!-- ฟอร์มเพิ่มห้อง -->
+    <form id="roomForm" class="grid md:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-semibold mb-1">คณะ/อาคาร</label>
+        <input id="building" type="text" required placeholder="เช่น abi"
+               class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300">
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">เลขห้อง </label>
+        <input id="roomNumber" type="text" required placeholder="เช่น 001"
+               class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300">
+      </div>
+
+      <div class="md:col-span-2">
+        <label class="block text-sm font-semibold mb-1">รายละเอียด</label>
+        <textarea id="description" rows="3" placeholder="คำอธิบายห้อง เช่น ประเภทห้อง, ขนาดห้อง, การใช้งาน"
+                  class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300"></textarea>
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">อาจารย์ประจำห้อง</label>
+        <input id="advisor" type="text" placeholder="เช่น อ.สุชาติ ใจดี"
+               class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300">
+      </div>
+
+      <div class="ac-wrap">
+        <label class="block text-sm font-semibold mb-1">อุปกรณ์ภายใน</label>
+        <input id="equipment" type="text" placeholder="พิมพ์เพื่อค้นหา เลือกแล้วคั่นด้วย "
+               class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300" autocomplete="off">
+        <div class="ac-list hidden" id="equipmentList"></div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">จำนวนที่นั่ง</label>
+        <input id="capacity" type="number" min="0" step="1" placeholder="เช่น 40"
+               class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300">
+      </div>
+
+      <div class="md:col-span-2 flex items-center gap-3">
+        <button type="submit" class="bg-pink-600 text-white px-5 py-2.5 rounded-lg hover:bg-pink-700">บันทึกห้อง</button>
+        <span id="formMsg" class="text-sm"></span>
+      </div>
+    </form>
+
+    <!-- แถบค้นหา + จำนวนรายการ -->
+    <div class="flex flex-col sm:flex-row gap-3 items-center justify-between mt-8">
+      <div class="text-sm text-gray-700">ทั้งหมด: <b id="totalCount">0</b> ห้อง</div>
+      <input id="search" type="text" placeholder="ค้นหา: อาคาร/เลขห้อง/อาจารย์/อุปกรณ์"
+             class="w-full sm:w-80 border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-pink-300">
+    </div>
+
+    <!-- ตารางรายการห้อง -->
+    <div class="mt-3 overflow-auto rounded-xl border">
+      <table class="min-w-full bg-white text-sm">
+        <thead class="bg-pink-50">
+          <tr class="text-left">
+            <th class="px-4 py-2">อาคาร</th>
+            <th class="px-4 py-2">เลขห้อง</th>
+            <th class="px-4 py-2">จำนวนที่นั่ง</th>
+            <th class="px-4 py-2">อาจารย์ประจำห้อง</th>
+            <th class="px-4 py-2">อุปกรณ์</th>
+            <th class="px-4 py-2 w-40">จัดการ</th>
+          </tr>
+        </thead>
+        <tbody id="roomTbody"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <!-- Modal แก้ไข -->
+  <div id="modal" class="modal-backdrop">
+    <div class="bg-white w-full max-w-xl rounded-2xl shadow-xl overflow-hidden">
+      <div class="flex items-center justify-between p-4 border-b">
+        <h3 class="font-bold">แก้ไขข้อมูลห้อง</h3>
+        <button id="closeModal" class="px-3 py-1 rounded border hover:bg-gray-50">ปิด</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="grid md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold mb-1">อาคาร</label>
+            <input id="editBuilding" type="text" class="w-full border rounded-lg px-3 py-2">
+          </div>
+          <div>
+            <label class="block text-sm font-semibold mb-1">เลขห้อง</label>
+            <input id="editRoomNumber" type="text" class="w-full border rounded-lg px-3 py-2">
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold mb-1">รายละเอียด</label>
+          <textarea id="editDescription" rows="3" class="w-full border rounded-lg px-3 py-2"></textarea>
+        </div>
+        <div class="grid md:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-semibold mb-1">อาจารย์ประจำห้อง</label>
+            <input id="editAdvisor" type="text" class="w-full border rounded-lg px-3 py-2">
+          </div>
+
+          <!-- ช่องอุปกรณ์ (แก้ไข) + autocomplete -->
+          <div class="ac-wrap">
+            <label class="block text-sm font-semibold mb-1">อุปกรณ์</label>
+            <input id="editEquipment" type="text" class="w-full border rounded-lg px-3 py-2" autocomplete="off">
+            <div class="ac-list hidden" id="editEquipmentList"></div>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold mb-1">จำนวนที่นั่ง</label>
+          <input id="editCapacity" type="number" min="0" step="1" class="w-full border rounded-lg px-3 py-2">
+        </div>
+      </div>
+      <div class="p-4 border-t flex justify-end gap-2">
+        <button id="saveEdit" class="bg-pink-600 text-white px-4 py-2 rounded hover:bg-pink-700">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const LS_KEY = 'rooms';
+
+  // ===== รายการอุปกรณ์แนะนำ (ปรับ/เพิ่มได้ตามต้องการ) =====
+  const EQUIPMENT_SUGGESTIONS = [
+    'โปรเจคเตอร์','ระบบเสียง','ลำโพง','เครื่องขยายเสียง',
+    'ไมโครโฟน','ไมค์ลอย','เครื่องชี้เลเซอร์','แท่นบรรยาย',
+    'คอมพิวเตอร์','อินเทอร์เน็ต/Wi-Fi','เราเตอร์',
+    'กล้องเอกสาร (Visualizer)','เครื่องพิมพ์','เครื่องถ่ายเอกสาร',
+    'กระดานไวท์บอร์ด','กระดานอิเล็กทรอนิกส์','ปากกาไวท์บอร์ด',
+    'เครื่องปรับอากาศ','พัดลม','ปลั๊กไฟรวม',
+    'สายต่อ HDMI','สายต่อ VGA','สายต่อ Type-C',
+    'โต๊ะเรียนเคลื่อนที่','เก้าอี้เสริม','กล้องจุลทรรศน์','เตาให้ความร้อน (Hotplate)','ตู้อบ (Oven)','เครื่องอบแห้ง/ตู้บ่มเพาะเชื้อ'
+  ];
+
+  // ====== Autocomplete comma-input ======
+  function attachAutocompleteToCommaInput(inputEl, listEl, suggestions){
+    let activeIdx = -1;
+
+    function currentToken(){
+      const val = inputEl.value;
+      const parts = val.split(',');
+      const caret = inputEl.selectionStart ?? val.length;
+      let acc = 0;
+      for (let i=0;i<parts.length;i++){
+        const seg = parts[i];
+        const start = acc;
+        const end = acc + seg.length;
+        if (caret >= start && caret <= end + (i < parts.length-1 ? 1 : 0)) {
+          return {index:i, start, end, text:seg.trim()};
+        }
+        acc = end + 1; // skip comma
+      }
+      return {index:parts.length-1, start:val.lastIndexOf(',')+1, end:val.length, text:parts.at(-1).trim()};
+    }
+
+    function showList(){
+      const token = currentToken().text.toLowerCase();
+      const exists = inputEl.value.split(',')
+        .map(s=>s.trim().toLowerCase())
+        .filter(Boolean);
+
+      let items = suggestions
+        .filter(s => s.toLowerCase().startsWith(token))
+        .filter(s => !exists.includes(s.toLowerCase()))
+        .slice(0,20);
+
+      // ถ้าไม่พิมพ์อะไร แสดง top บางรายการ
+      if (!token) {
+        items = suggestions.filter(s => !exists.includes(s.toLowerCase())).slice(0,12);
+      }
+
+      listEl.innerHTML = '';
+      activeIdx = -1;
+
+      if (!items.length) {
+        listEl.classList.add('hidden');
+        return;
+      }
+
+      items.forEach((text, idx)=>{
+        const div = document.createElement('div');
+        div.className = 'ac-item';
+        div.textContent = text;
+        div.addEventListener('mousedown', (e)=>{ e.preventDefault(); pick(text); });
+        listEl.appendChild(div);
+      });
+      listEl.classList.remove('hidden');
+    }
+
+    function pick(text){
+      const val = inputEl.value;
+      const parts = val.split(',');
+      const tk = currentToken();
+      parts[tk.index] = ' ' + text; 
+      const out = parts.map(s=>s.trim()).filter(s=>s.length>0).join(', ');
+      inputEl.value = out.endsWith(',') ? out : out + ', ';
+      listEl.classList.add('hidden');
+      inputEl.focus();
+      inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+    }
+
+    function moveActive(dir){
+      const items = Array.from(listEl.querySelectorAll('.ac-item'));
+      if (!items.length) return;
+      activeIdx = (activeIdx + dir + items.length) % items.length;
+      items.forEach((el,i)=>el.classList.toggle('active', i===activeIdx));
+    }
+
+    inputEl.addEventListener('input', showList);
+    inputEl.addEventListener('focus', showList);
+    inputEl.addEventListener('blur', ()=> setTimeout(()=>listEl.classList.add('hidden'), 120));
+
+    inputEl.addEventListener('keydown', (e)=>{
+      if (listEl.classList.contains('hidden')) return;
+
+      if (e.key === 'ArrowDown'){ e.preventDefault(); moveActive(1); }
+      else if (e.key === 'ArrowUp'){ e.preventDefault(); moveActive(-1); }
+      else if (e.key === 'Enter' || e.key === 'Tab'){
+        const items = Array.from(listEl.querySelectorAll('.ac-item'));
+        if (items.length){
+          e.preventDefault();
+          const text = activeIdx>=0 ? items[activeIdx].textContent : items[0].textContent;
+          pick(text);
+        }
+      } else if (e.key === 'Escape'){
+        listEl.classList.add('hidden');
+      }
+    });
+  }
+
+  // ====== Storage/Render/Table logic ======
+  const $ = (id)=>document.getElementById(id);
+  const form = $('roomForm');
+  const msg = $('formMsg');
+  const tbody = $('roomTbody');
+  const totalCount = $('totalCount');
+  const searchInput = $('search');
+
+  // Modal elements
+  const modal = $('modal');
+  const closeModalBtn = $('closeModal');
+  const saveEditBtn = $('saveEdit');
+  const editBuilding = $('editBuilding');
+  const editRoomNumber = $('editRoomNumber');
+  const editDescription = $('editDescription');
+  const editAdvisor = $('editAdvisor');
+  const editEquipment = $('editEquipment');
+  const editCapacity = $('editCapacity');
+
+  // Attach autocomplete to both inputs
+  attachAutocompleteToCommaInput($('equipment'), $('equipmentList'), EQUIPMENT_SUGGESTIONS);
+  attachAutocompleteToCommaInput(editEquipment, $('editEquipmentList'), EQUIPMENT_SUGGESTIONS);
+
+  let editId = null;
+
+  function loadRooms(){ return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); }
+  function saveRooms(arr){ localStorage.setItem(LS_KEY, JSON.stringify(arr)); }
+  function toKey(building, roomNumber){ return `${(building||'').trim().toLowerCase()}__${(roomNumber||'').trim().toLowerCase()}`; }
+
+  function render(filterText=''){
+    const rooms = loadRooms();
+    totalCount.textContent = rooms.length;
+    tbody.innerHTML = '';
+
+    const q = (filterText||'').trim().toLowerCase();
+
+    rooms
+      .filter(r=>{
+        if(!q) return true;
+        return (
+          (r.building||'').toLowerCase().includes(q) ||
+          (r.roomNumber||'').toLowerCase().includes(q) ||
+          (r.advisor||'').toLowerCase().includes(q) ||
+          (r.equipment||'').toLowerCase().includes(q) ||
+          (r.description||'').toLowerCase().includes(q)
+        );
+      })
+      .sort((a,b)=>{
+        const ab=a.building?.toLowerCase()||'', bb=b.building?.toLowerCase()||'';
+        if(ab!==bb) return ab.localeCompare(bb, 'th');
+        return (a.roomNumber||'').localeCompare(b.roomNumber||'', 'th', {numeric:true});
+      })
+      .forEach(r=>{
+        const tr = document.createElement('tr');
+        tr.className = 'border-t hover:bg-pink-50/40';
+        tr.innerHTML = `
+          <td class="px-4 py-2">${r.building||'-'}</td>
+          <td class="px-4 py-2">${r.roomNumber||'-'}</td>
+          <td class="px-4 py-2">${r.capacity ?? '-'}</td>
+          <td class="px-4 py-2">${r.advisor||'-'}</td>
+          <td class="px-4 py-2">${r.equipment||'-'}</td>
+          <td class="px-4 py-2">
+            <div class="flex gap-2">
+              <button class="px-3 py-1.5 rounded bg-emerald-600 text-white hover:bg-emerald-700" data-act="edit" data-id="${r.id}">แก้ไข</button>
+              <button class="px-3 py-1.5 rounded bg-red-600 text-white hover:bg-red-700" data-act="del" data-id="${r.id}">ลบ</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+  }
+
+  function showMsg(text, ok=true){
+    msg.textContent = text;
+    msg.className = ok ? 'text-green-700' : 'text-red-600';
+    setTimeout(()=>{ msg.textContent=''; }, 2200);
+  }
+
+  // บันทึกห้องใหม่
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const building = $('building').value.trim();
+    const roomNumber = $('roomNumber').value.trim();
+    const description = $('description').value.trim();
+    const advisor = $('advisor').value.trim();
+    const equipment = $('equipment').value.split(',').map(s=>s.trim()).filter(Boolean).join(', ');
+    const capacity = parseInt(($('capacity').value||'').trim(),10);
+
+    if(!building || !roomNumber){
+      showMsg('กรอก อาคาร และ เลขห้อง ให้ครบ', false);
+      return;
+    }
+
+    const rooms = loadRooms();
+    const exists = rooms.some(r => r.key === toKey(building, roomNumber));
+    if(exists){ showMsg('มีห้องนี้อยู่แล้ว (อาคาร + เลขห้อง) ห้ามซ้ำ', false); return; }
+
+    const room = {
+      id: 'RM-' + Date.now(),
+      key: toKey(building, roomNumber),
+      building, roomNumber, description, advisor,
+      equipment, 
+      capacity: isNaN(capacity) ? null : capacity,
+      createdAt: Date.now(), updatedAt: Date.now()
+    };
+
+    rooms.push(room); saveRooms(rooms);
+    form.reset(); $('building').focus();
+    showMsg('บันทึกห้องเรียบร้อย');
+    render(searchInput.value);
+  });
+
+  // ค้นหา
+  $('search').addEventListener('input', ()=> render(searchInput.value));
+
+
+  // แก้ไข/ลบ รายแถว
+  $('roomTbody').addEventListener('click', (e)=>{
+    const btn = e.target.closest('button[data-act]');
+    if(!btn) return;
+    const id = btn.dataset.id;
+    const act = btn.dataset.act;
+    const rooms = loadRooms();
+    const idx = rooms.findIndex(r=>r.id===id);
+    if(idx===-1) return;
+
+    if(act==='del'){
+      const r = rooms[idx];
+      if(confirm(`ยืนยันลบห้อง ${r.building}-${r.roomNumber} ?`)){
+        rooms.splice(idx,1);
+        saveRooms(rooms); render(searchInput.value);
+      }
+      return;
+    }
+
+    if(act==='edit'){
+      const r = rooms[idx];
+      window._roomsCache = rooms; // เก็บชั่วคราวไว้ใช้ตอนบันทึก
+      window._editIdx = idx;
+
+      $('editBuilding').value = r.building||'';
+      $('editRoomNumber').value = r.roomNumber||'';
+      $('editDescription').value = r.description||'';
+      $('editAdvisor').value = r.advisor||'';
+      $('editEquipment').value = r.equipment||'';
+      $('editCapacity').value = r.capacity ?? '';
+      $('modal').style.display='flex';
+    }
+  });
+
+  // ปิด/บันทึก Modal
+  $('closeModal').addEventListener('click', ()=>{ $('modal').style.display='none'; });
+  $('modal').addEventListener('click', (e)=>{ if(e.target.id==='modal'){ $('modal').style.display='none'; } });
+
+  $('saveEdit').addEventListener('click', ()=>{
+    const rooms = window._roomsCache || loadRooms();
+    const idx = window._editIdx ?? -1;
+    if(idx<0){ $('modal').style.display='none'; return; }
+
+    const building = $('editBuilding').value.trim();
+    const roomNumber = $('editRoomNumber').value.trim();
+    const description = $('editDescription').value.trim();
+    const advisor = $('editAdvisor').value.trim();
+    const equipment = $('editEquipment').value.split(',').map(s=>s.trim()).filter(Boolean).join(', ');
+    const capacity = parseInt(($('editCapacity').value||'').trim(),10);
+
+    if(!building || !roomNumber){ alert('กรอก อาคาร และ เลขห้อง ให้ครบ'); return; }
+
+    const newKey = toKey(building, roomNumber);
+    const dup = rooms.some((r,i)=> i!==idx && r.key===newKey);
+    if(dup){ alert('มีห้องนี้อยู่แล้ว (อาคาร + เลขห้อง) ห้ามซ้ำ'); return; }
+
+    rooms[idx] = {
+      ...rooms[idx],
+      key:newKey, building, roomNumber, description, advisor,
+      equipment, capacity: isNaN(capacity)?null:capacity,
+      updatedAt: Date.now()
+    };
+    saveRooms(rooms);
+    $('modal').style.display='none';
+    render(searchInput.value);
+  });
+  render();
+</script>
+</body>
+</html>

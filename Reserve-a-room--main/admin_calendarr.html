@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ปฏิทินการจองห้อง</title>
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales-all.min.js"></script>
+  <style>
+    :root{--pink:#d63384;--pinklight:#fff0f5;}
+    *{box-sizing:border-box}
+    body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;padding:24px;background-color:var(--pinklight)}
+    h2{text-align:center;color:var(--pink);margin-bottom:12px}
+    #calendar{background:#fff;border-radius:12px;padding:16px;box-shadow:0 0 10px rgba(0,0,0,.08);max-width:1280px;margin:0 auto}
+    .toolbar{max-width:1280px;margin:12px auto 18px;display:flex;gap:10px;align-items:center;justify-content:flex-end}
+    button{padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+    .btn{background:#ff69b4;color:#fff}
+    .btn-outline{background:#fff;border:1px solid #ff69b4;color:var(--pink)}
+    .badge-busy{font-size:10px;background:#d63384;color:#fff;padding:1px 6px;border-radius:999px;margin-left:4px}
+
+    /* Modal */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+    .modal{width:100%;max-width:520px;background:#fff;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,.2);overflow:hidden;animation:pop .15s ease-out}
+    @keyframes pop{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+    .modal-head{padding:16px 20px;border-bottom:1px solid #f3d0df;display:flex;justify-content:space-between;align-items:center}
+    .modal-title{margin:0;font-weight:700;color:#333}
+    .modal-body{padding:16px 20px;display:grid;gap:12px}
+    .field{display:grid;gap:6px}
+    label{font-size:13px;font-weight:600;color:#444}
+    input,select{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:10px;font-size:14px}
+    .two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .modal-foot{padding:14px 20px;border-top:1px solid #f3d0df;display:flex;gap:10px;justify-content:flex-end}
+    .btn-ghost{background:#fff;border:1px solid #ddd;color:#555}
+    .error{font-size:12px;color:#b00020}
+    .readonly{background:#fafafa}
+  </style>
+</head>
+  <h2>ปฏิทินการจองห้อง</h2>
+  <div>
+    <div class="toolbar">
+  <!-- ปุ่มกลับหน้าแรก -->
+  <button onclick="location.href='admin.html'"
+  class="text-white px-4 py-2 rounded transition"
+  style="background-color:#518ffb">
+  กลับหน้าแรก </button>
+
+  <button class="btn-outline" id="addBtn">เพิ่มรายการเอง</button>
+</div>
+
+  <div id="calendar"></div>
+
+  <!-- Modal: Add / Confirm -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" role="document">
+      <div class="modal-head">
+        <h4 class="modal-title">เพิ่ม/ยืนยันลงปฏิทิน</h4>
+        <button id="modalClose" class="btn-ghost" aria-label="ปิด">ปิด</button>
+      </div>
+      <form id="scheduleForm">
+        <div class="modal-body">
+          <div class="field">
+            <label>ชื่อผู้จอง</label>
+            <input type="text" id="f_name" placeholder="เช่น นิติวัฒน์" required>
+          </div>
+
+          <div class="field">
+            <label>ห้อง</label>
+            <select id="f_room" required>
+              <option value="">-- เลือกห้อง --</option>
+              <!-- เติมจาก localStorage.rooms -->
+            </select>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label>วันที่</label>
+              <input type="date" id="f_date" required>
+            </div>
+            <div class="field">
+              <label>เวลาเริ่ม</label>
+              <input type="time" id="f_start" required>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="field">
+              <label>เวลาสิ้นสุด</label>
+              <input type="time" id="f_end" required>
+            </div>
+            <div class="field">
+              <label>เบอร์โทร (ถ้ามี)</label>
+              <input type="text" id="f_phone" placeholder="เช่น 081-234-5678">
+            </div>
+          </div>
+
+          <div id="formError" class="error" aria-live="polite"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn-ghost" id="modalCancel">ยกเลิก</button>
+          <button type="submit" class="btn" id="confirmBtn">ยืนยันลงปฏิทิน</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  const calendarEl = document.getElementById('calendar');
+
+  // ===== Storage
+  const LS_ROOMS = 'rooms';                  // มาจากหน้าเพิ่มห้อง
+  const loadRooms    = () => JSON.parse(localStorage.getItem(LS_ROOMS) || '[]'); // :contentReference[oaicite:2]{index=2}
+  const loadApproved = () => JSON.parse(localStorage.getItem('approvedBookings')) || [];
+  const saveApproved = (list) => localStorage.setItem('approvedBookings', JSON.stringify(list));
+
+  // ===== Helpers
+  const pad2 = (n)=> String(n).padStart(2,'0');
+
+  function roomLabel(r){
+    const label = `${(r.building||'').toUpperCase()} ${r.roomNumber||''}`.trim();
+    return label || r.key || '(ไม่มีชื่อห้อง)';
+  }
+
+  // สร้างสีพาสเทลคงที่จากชื่อห้อง
+  function colorForRoom(name){
+    let h = 0;
+    for(let i=0;i<name.length;i++){ h = (h*31 + name.charCodeAt(i)) >>> 0; }
+    const hue = h % 360;
+    return `hsl(${hue} 70% 85%)`;
+  }
+
+  function isOverlap(room,startISO,endISO,exceptId=null){
+    const s1=new Date(startISO).getTime(), e1=new Date(endISO).getTime();
+    return loadApproved().some(b=>{
+      if (exceptId && b.id===exceptId) return false;
+      if (b.room !== room) return false;
+      const s2=new Date(b.start).getTime(), e2=new Date(b.end).getTime();
+      return !(e1<=s2 || s1>=e2);
+    });
+  }
+
+  const mapEvents=(list)=>list.map(b=>{
+    const color = colorForRoom(b.room||'');
+    return {
+      id:b.id, title:b.name||'จองห้อง', start:b.start, end:b.end,
+      backgroundColor:color, borderColor:color,
+      extendedProps:{room:b.room,status:b.status||'approved',phone:b.phone||''}
+    };
+  });
+
+  // ===== Calendar
+  const calendar = new FullCalendar.Calendar(calendarEl,{
+    locale:'th',
+    initialView:'dayGridMonth',
+    selectable:true,            // เปิดให้ลากเลือกช่วงเวลา
+    selectMirror:true,
+    headerToolbar:{left:'prev,next today',center:'title',right:'dayGridMonth,timeGridWeek,timeGridDay,listWeek'},
+    events:(info,success)=>success(mapEvents(loadApproved())), // โหลดจาก approvedBookings โดยตรง (รีเฟรชไม่เปิดป็อปอัป) :contentReference[oaicite:3]{index=3}
+    eventContent:(arg)=>{
+      const title=arg.event.title||'', room=arg.event.extendedProps.room||'';
+      return {html:`<b>${title}</b><br><small>(${room})</small> <span class="badge-busy">ไม่ว่าง</span>`};
+    },
+    // 1) คลิกวันที่ → เปิดป็อปอัป ให้กรอกเอง
+    dateClick:(info)=>{
+      openModal({ prefillDate: info.dateStr, prefillStart:'09:00', prefillEnd:'10:00' });
+    },
+    // 2) ลากเลือกช่วงเวลาในสัปดาห์/วัน → เติมเวลาให้อัตโนมัติ
+    select:(info)=>{
+      const d = info.start;
+      const dateStr = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+      const st = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      const e  = info.end;
+      const et = `${pad2(e.getHours())}:${pad2(e.getMinutes())}`;
+      openModal({ prefillDate: dateStr, prefillStart: st, prefillEnd: et });
+      calendar.unselect();
+    },
+    eventClick:(info)=>{
+      const b=info.event.extendedProps;
+      const start=info.event.start.toLocaleString('th-TH');
+      const end=info.event.end?info.event.end.toLocaleString('th-TH'):'';
+      const ok=confirm(`รายละเอียด\nผู้จอง: ${info.event.title}\nห้อง: ${b.room}\nเริ่ม: ${start}\nสิ้นสุด: ${end}\n\nต้องการลบรายการนี้หรือไม่?`);
+      if(ok){
+        info.event.remove();
+        saveApproved(loadApproved().filter(x=>x.id!==info.event.id));
+      }
+    }
+  });
+  calendar.render();
+
+  // ===== Modal controls
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalClose   = document.getElementById('modalClose');
+  const modalCancel  = document.getElementById('modalCancel');
+  const scheduleForm = document.getElementById('scheduleForm');
+  const f_name  = document.getElementById('f_name');
+  const f_room  = document.getElementById('f_room');
+  const f_date  = document.getElementById('f_date');
+  const f_start = document.getElementById('f_start');
+  const f_end   = document.getElementById('f_end');
+  const f_phone = document.getElementById('f_phone');
+  const formError = document.getElementById('formError');
+
+  // เติมห้องจากระบบเท่านั้น (localStorage.rooms)
+  function populateRoomOptions(){
+    const rooms = loadRooms();   // โครงสร้างมาจากหน้าเพิ่มห้องของคุณ :contentReference[oaicite:4]{index=4}
+    f_room.innerHTML = '<option value="">-- เลือกห้อง --</option>';
+
+    if(!rooms.length){
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(ยังไม่มีห้องในระบบ)';
+      opt.disabled = true;
+      f_room.appendChild(opt);
+      f_room.disabled = true;
+      return;
+    }
+
+    rooms.forEach(r=>{
+      const label = roomLabel(r);
+      const opt = document.createElement('option');
+      opt.value = label;     // เก็บเป็น label (เช่น SCI 001)
+      opt.textContent = label;
+      opt.dataset.key = r.key || '';
+      f_room.appendChild(opt);
+    });
+    f_room.disabled = false;
+  }
+
+  function openModal(prefill={}){
+    scheduleForm.reset();
+    formError.textContent='';
+    populateRoomOptions();
+
+    if(prefill.prefillDate)  f_date.value  = prefill.prefillDate;
+    if(prefill.prefillStart) f_start.value = prefill.prefillStart;
+    if(prefill.prefillEnd)   f_end.value   = prefill.prefillEnd;
+
+    modalBackdrop.style.display='flex';
+    setTimeout(()=> f_name.focus(), 50);
+  }
+  function closeModal(){
+    modalBackdrop.style.display='none';
+  }
+  modalClose.onclick = modalCancel.onclick = closeModal;
+  modalBackdrop.addEventListener('click',(e)=>{ if(e.target===modalBackdrop){ closeModal(); } });
+
+  // Submit = เพิ่มลง approvedBookings + ลงปฏิทินทันที
+  scheduleForm.addEventListener('submit',(e)=>{
+    e.preventDefault();
+    formError.textContent='';
+
+    const name = f_name.value.trim();
+    const room = f_room.value.trim();
+    const date = f_date.value;
+    const st   = f_start.value;
+    const et   = f_end.value;
+    const phone= f_phone.value.trim();
+
+    if(!(name && room && date && st && et)){
+      formError.textContent='กรุณากรอกข้อมูลให้ครบถ้วน';
+      return;
+    }
+    const start = `${date}T${st}:00`;
+    const end   = `${date}T${et}:00`;
+    if(new Date(end)<=new Date(start)){
+      formError.textContent='เวลาสิ้นสุดต้องมากกว่าเวลาเริ่ม';
+      return;
+    }
+    if(isOverlap(room,start,end)){
+      formError.textContent=`ช่วงเวลานี้ (${room}) ไม่ว่าง`;
+      return;
+    }
+
+    const booking = {
+      id:'BK-'+Date.now()+'-'+Math.floor(Math.random()*1000),
+      name, phone, room, start, end, status:'approved',
+      sourceKey: null
+    };
+    const approved = loadApproved(); approved.push(booking); saveApproved(approved);
+    calendar.addEvent(mapEvents([booking])[0]);
+    calendar.gotoDate(start);
+    closeModal();
+  });
+
+  // ===== Toolbar buttons
+  document.getElementById('addBtn').onclick = ()=> openModal();      // เปิดฟอร์มเปล่า
+  document.getElementById('reloadBtn').onclick = ()=>{
+    calendar.refetchEvents();                                        // รีเฟรชทันที ไม่เปิดป็อปอัป :contentReference[oaicite:5]{index=5}
+  };
+  document.getElementById('clearAllBtn').onclick = ()=>{
+    if(confirm('ลบทั้งหมดจากปฏิทิน (approvedBookings) ?')){
+      localStorage.removeItem('approvedBookings');
+      calendar.removeAllEvents();
+    }
+  };
+});
+</script>
+</body>
+</html>

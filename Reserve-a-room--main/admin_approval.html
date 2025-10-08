@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+    <meta charset="UTF-8">
+    <title>รายงานผลการอนุมัติ</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 30px;
+            background-color: #fff0f5;
+            color: #333;
+        }
+
+        h2 {
+            color: #d63384;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        input[type="file"] {
+            display: block;
+            margin-bottom: 15px;
+            padding: 8px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            width: 100%;
+        }
+
+        button {
+            margin-right: 10px;
+            padding: 10px 20px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        button:first-of-type {
+            background-color: #ff69b4;
+            color: white;
+        }
+
+        button:last-of-type {
+            background-color: #f5c118;
+            color: white;
+        }
+
+        .save-btn {
+            background-color: #28a745; 
+            color: white;
+        }
+
+        .save-btn:hover {
+            background-color: #218838; 
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 12px;
+            border: 2px dashed #d63384;
+            background-color: #ffe6f0;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+
+        .history {
+            margin-top: 40px;
+            padding: 20px;
+            background-color: #fff;
+            border: 1px solid #ffb6c1;
+            border-radius: 12px;
+        }
+
+        .history h3 {
+            color: #d63384;
+            margin-bottom: 10px;
+        }
+
+        .history ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .history li {
+            padding: 10px;
+            border-bottom: 1px solid #f5c2d8;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .history a {
+            text-decoration: none;
+            color: #d63384;
+            margin-right: 10px;
+        }
+
+        .delete-btn {
+            background-color: #6a64c2;
+            color: white;
+            padding: 5px 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .delete-btn:hover {
+            background-color: #e06666;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>รายงานผลการอนุมัติ (สำหรับแอดมิน)</h2>
+
+    <form id="approvalForm" action="approve.php" method="POST" enctype="multipart/form-data">
+        <div class="form-group">
+            <label for="name">ชื่อผู้จอง:</label>
+            <input type="text" id="name" name="name" required />
+        </div>
+        <div class="form-group">
+            <label for="phone">เบอร์โทร:</label>
+            <input type="text" id="phone" name="phone" required />
+        </div>
+        <div class="form-group">
+            <label for="pdfFile">อัปโหลดไฟล์ PDF:</label>
+            <input type="file" id="pdfFile" name="pdfFile" accept="application/pdf" required />
+        </div>
+        <div class="form-group">
+            <select name="status" required>
+                <option value="">-- เลือกสถานะ --</option>
+                <option value="approved">อนุมัติ</option>
+                <option value="rejected">ไม่อนุมัติ</option>
+            </select>
+        </div>
+        <button type="submit" class="save-btn">บันทึกข้อมูล</button>
+    </form>
+
+
+
+
+    <div class="status" id="statusBox" style="display: none;"></div>
+
+    <div class="history" id="historyBox">
+        <h3>ประวัติการอนุมัติ</h3>
+        <ul id="historyList"></ul>
+    </div>
+
+    <script>
+    // แสดงประวัติเมื่อโหลดหน้า
+    window.onload = function () {
+        const historyData = JSON.parse(localStorage.getItem("approvalHistory")) || [];
+        historyData.forEach(entry => renderHistoryItem(entry));
+    };
+
+    document.getElementById("approvalForm").addEventListener("submit", function (e) {
+        e.preventDefault(); // ป้องกันการ reload หน้า
+
+        const name = document.getElementById("name").value.trim();
+        const phone = document.getElementById("phone").value.trim();
+        const status = document.querySelector("select[name='status']").value;
+        const fileInput = document.getElementById("pdfFile");
+
+        if (!name || !phone || !fileInput.files.length || !status) {
+            alert("กรุณากรอกข้อมูลให้ครบถ้วน");
+            return;
+        }
+
+        const file = fileInput.files[0];
+        const fileName = file.name;
+        const fileURL = URL.createObjectURL(file);
+        const entry = {
+            name,
+            phone,
+            status,
+            fileName,
+            fileURL,
+            date: new Date().toLocaleString("th-TH")
+        };
+
+        const historyData = JSON.parse(localStorage.getItem("approvalHistory")) || [];
+        historyData.unshift(entry);
+        localStorage.setItem("approvalHistory", JSON.stringify(historyData));
+
+        renderHistoryItem(entry);
+
+        // แสดงข้อความแจ้งสถานะ
+        const statusBox = document.getElementById("statusBox");
+        statusBox.style.display = "block";
+        statusBox.style.borderColor = status === "approved" ? "#28a745" : "#dc3545";
+        statusBox.textContent =
+            status === "approved"
+                ? "✅ แบบฟอร์มได้รับการอนุมัติแล้ว และอัปโหลดไฟล์เรียบร้อย"
+                : "❌ แบบฟอร์มไม่ผ่านการอนุมัติ";
+
+        // ล้างฟอร์ม
+        document.getElementById("approvalForm").reset();
+    });
+
+    function renderHistoryItem(entry) {
+        const list = document.getElementById("historyList");
+        const li = document.createElement("li");
+
+        const link = document.createElement("a");
+        link.href = entry.fileURL;
+        link.target = "_blank";
+        link.textContent = `${entry.fileName} - ${entry.status} - ${entry.date}`;
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.textContent = "ลบ";
+        deleteBtn.className = "delete-btn";
+        deleteBtn.onclick = () => {
+            li.remove();
+            removeHistoryItem(entry);
+        };
+
+        li.appendChild(link);
+        li.appendChild(deleteBtn);
+        list.appendChild(li);
+    }
+
+    function removeHistoryItem(entryToRemove) {
+        const historyData = JSON.parse(localStorage.getItem("approvalHistory")) || [];
+        const updatedHistory = historyData.filter(entry =>
+            !(entry.fileName === entryToRemove.fileName &&
+                entry.date === entryToRemove.date)
+        );
+        localStorage.setItem("approvalHistory", JSON.stringify(updatedHistory));
+    }
+</script>
+
+</body>
+
+</html>

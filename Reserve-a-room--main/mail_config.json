@@ -1,0 +1,7 @@
+{
+    "smtp_user": "fanaseerohsohman@gmail.com",
+    "smtp_pass": "aflixgspkwkyngmi",
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": 587,
+    "from_name": "admin"
+}

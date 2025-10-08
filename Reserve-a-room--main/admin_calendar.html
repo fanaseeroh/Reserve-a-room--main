@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ปฏิทินห้องเรียน</title>
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales-all.min.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      padding: 30px;
+      background-color: #fff0f5;
+    }
+    h2 {
+      text-align: center;
+      color: #d63384;
+      margin-bottom: 20px;
+    }
+    #calendar {
+      max-width: 900px;
+      margin: 0 auto;
+      background-color: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+  </style>
+</head>
+<body>
+  <h2>ปฏิทินห้องเรียน</h2>
+  <div id="calendar"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var calendarEl = document.getElementById('calendar');
+  const addedEvents = [];
+
+  const roomColors = {
+    'ห้อง 1': '#b5ead7',
+    'ห้อง 2': '#ffdac1',
+    'ห้อง 3': '#c7ceea'
+  };
+
+  var calendar = new FullCalendar.Calendar(calendarEl, {
+  
+  events: async function(fetchInfo, successCallback, failureCallback) {
+    const approvedBookings = [
+      {
+        title: 'คุณสมชาย',
+        start: '2025-06-10T09:00:00',
+        end: '2025-06-10T12:00:00',
+        description: 'ห้อง 1',
+        backgroundColor: roomColors['ห้อง 1']
+      },
+      
+    ];
+    approvedBookings.forEach(ev => addedEvents.push(ev));
+    successCallback(approvedBookings);
+  },
+
+  eventContent: function(arg) {
+    const title = arg.event.title || '';
+    const room = arg.event.extendedProps.description || '';
+    return {
+      html: `<b>${title}</b><br><small>(${room})</small>`
+    };
+  },
+
+  dateClick: function(info) {
+    const title = prompt('กรุณาใส่ชื่อผู้จอง:');
+    const startTime = prompt('เวลาเริ่มต้น (เช่น 09:00):');
+    const endTime = prompt('เวลาสิ้นสุด (เช่น 11:00):');
+    const room = prompt('ห้องที่จอง (เช่น ห้อง 1):');
+    if (!(title && startTime && endTime && room)) return;
+
+    const start = `${info.dateStr}T${startTime}:00`;
+    const end = `${info.dateStr}T${endTime}:00`;
+
+    const newEvent = {
+      title,
+      start,
+      end,
+      description: room,
+      backgroundColor: roomColors[room] || '#ccc'
+    };
+
+    calendar.addEvent(newEvent);
+    addedEvents.push(newEvent);
+  }
+});
+
+
+  calendar.render();
+});
+</script>
+
+</body>
+</html>

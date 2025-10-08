@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>ข้อมูลเจ้าหน้าที่</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body{background:#fff7fb}
+    .card{background:#fff;border:1px solid #f3d0df;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(248,113,166,.08);transition:transform .18s, box-shadow .18s}
+    .card:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(248,113,166,.15)}
+    .muted{color:#6b7280}
+    .input{width:100%;border:1px solid #e5e7eb;border-radius:12px;padding:.6rem .9rem}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.6rem 1rem;border-radius:12px;border:1px solid #f3d0df;background:#ffe4f1}
+    .btn:hover{background:#ffd7eb}
+    .btn-primary{background:#ec4899;color:#fff;border-color:#ec4899}
+    .btn-primary:hover{background:#db2777}
+    .badge{display:inline-block;padding:.2rem .6rem;border-radius:999px;background:#f1f5f9;font-size:12px}
+    .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}
+    .sheet{width:100%;max-width:720px;background:#fff;border-radius:16px;box-shadow:0 22px 44px rgba(0,0,0,.25);overflow:hidden;animation:pop .15s ease-out}
+    @keyframes pop{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+    .sheet-head{padding:14px 18px;border-bottom:1px solid #f3d0df;display:flex;justify-content:space-between;align-items:center}
+    .sheet-body{padding:16px 18px;max-height:70vh;overflow:auto}
+    .sheet-foot{padding:12px 18px;border-top:1px solid #f3d0df;display:flex;justify-content:flex-end;gap:8px}
+  </style>
+</head>
+<body class="p-5 font-sans">
+  <div class="max-w-7xl mx-auto">
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold">ข้อมูลเจ้าหน้าที่</h1>
+        
+      </div>
+      <div class="flex items-center gap-2">
+        <!-- ปุ่มกลับหน้าแรก (แทนช่องค้นหาเดิม) -->
+        <button id="homeBtn" class="px-4 py-2 rounded-lg bg-sky-600 text-white hover:bg-sky-700">
+          กลับหน้าแรก
+        </button>
+        <button id="addBtn" class="btn btn-primary">+ เพิ่มเจ้าหน้าที่</button>
+      </div>
+    </header>
+
+    <main id="list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></main>
+
+  </div>
+
+  <!-- Modal: เพิ่ม/แก้ไข -->
+  <div id="modal" class="backdrop" aria-hidden="true">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h3 id="modalTitle" class="font-semibold">เพิ่มเจ้าหน้าที่</h3>
+        <button id="closeModal" class="btn">ปิด</button>
+      </div>
+      <form id="staffForm" class="sheet-body space-y-4">
+        <input type="hidden" id="staffId">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+          <!-- รูป -->
+          <div class="md:col-span-1">
+            <label class="block text-sm font-medium mb-1">รูปเจ้าหน้าที่</label>
+
+            <!-- ย้ายอัปโหลด/ลบ มาไว้ใต้รูป -->
+            <div class="flex flex-col items-center gap-3">
+              <img id="photoPreview" src="" alt="preview"
+                   class="w-24 h-24 rounded-full object-cover border bg-white" />
+              <input id="photoInput" type="file" accept="image/*" class="block w-full text-sm">
+              <button type="button" id="clearPhoto" class="btn w-full">ลบรูป</button>
+            </div>
+
+            <p class="text-xs muted mt-2 text-center">รองรับ .jpg/.png (แนะนำ &lt; 1MB)</p>
+          </div>
+
+          <!-- ข้อมูลหลัก -->
+          <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm mb-1">ชื่อ-สกุล</label>
+              <input id="name" class="input" required>
+            </div>
+            <div>
+              <label class="block text-sm mb-1">ตำแหน่ง</label>
+              <input id="position" class="input">
+            </div>
+            <div>
+              <label class="block text-sm mb-1">เบอร์โทร</label>
+              <input id="phone" class="input" placeholder="เช่น 0812345678" required>
+              <p id="phoneErr" class="text-xs text-rose-600 mt-1 hidden">เบอร์โทรไม่ถูกต้อง</p>
+            </div>
+            <div>
+              <label class="block text-sm mb-1">อีเมล</label>
+              <input id="email" type="email" class="input" placeholder="name@example.com" required>
+              <p id="emailErr" class="text-xs text-rose-600 mt-1 hidden">อีเมลไม่ถูกต้อง</p>
+            </div>
+            <div class="md:col-span-1">
+              <label class="block text-sm mb-1">รหัส App Password</label>
+              <div class="relative">
+                <input id="appPassword" type="password" class="input pr-24">
+                <button type="button" data-toggle="appPassword" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs px-2 py-1 border rounded">แสดง</button>
+              </div>
+            </div>
+            <div class="md:col-span-1">
+              <label class="block text-sm mb-1">รหัสผ่าน</label>
+              <div class="relative">
+                <input id="password" type="password" class="input pr-24">
+                <button type="button" data-toggle="password" class="absolute right-2 top-1/2 -translate-y-1/2 text-xs px-2 py-1 border rounded">แสดง</button>
+              </div>
+            </div>
+            <div class="md:col-span-2">
+              <label class="inline-flex items-center gap-2">
+                <input id="isPrimary" type="checkbox" class="w-4 h-4">
+                <span class="text-sm">ตั้งเป็น “เจ้าหน้าที่หลัก”</span>
+              </label>
+              <p class="text-[11px] muted mt-1">ระบบจะใช้ข้อมูลของเจ้าหน้าที่หลักในการแจ้งเตือน</p>
+            </div>
+          </div>
+        </div>
+      </form>
+      <div class="sheet-foot">
+        <button id="saveBtn" class="btn btn-primary">บันทึก</button>
+        <button id="cancelBtn" class="btn">ยกเลิก</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ====== Config สำหรับอัปเดตบัญชีส่งเมล ====== */
+const MAIL_UPDATE_URL   = 'update_mail_cred.php';           // แก้ให้ตรงกับเซิร์ฟเวอร์
+const MAIL_ADMIN_TOKEN  = 'CHANGE_ME_TO_A_STRONG_TOKEN';    // ต้องตรงกับใน PHP
+
+async function updateMailCredential(email, appPassword, fromName){
+  if(!email || !appPassword) return; // ข้ามถ้าไม่ครบ
+  const res = await fetch(MAIL_UPDATE_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Admin-Token': MAIL_ADMIN_TOKEN
+    },
+    body: JSON.stringify({
+      smtp_user: email,
+      smtp_pass: appPassword,
+      smtp_host: 'smtp.gmail.com',
+      smtp_port: 587,
+      from_name: fromName || 'Room Booking'
+    })
+  });
+  const j = await res.json().catch(()=>({ok:false}));
+  if(!res.ok || !j.ok){
+    throw new Error(j?.error || 'update_failed');
+  }
+  return j;
+}
+
+/* ====== Storage Keys ====== */
+const LS_STAFF = 'staffList';
+const LS_PRIMARY = 'primaryStaffId';
+
+/* ====== DOM ====== */
+const $ = (id) => document.getElementById(id);
+const list = $('list');
+const addBtn = $('addBtn');
+const homeBtn = $('homeBtn');
+
+const modal = $('modal');
+const modalTitle = $('modalTitle');
+const staffForm = $('staffForm');
+const saveBtn = $('saveBtn');
+const cancelBtn = $('cancelBtn');
+const closeModalBtn = $('closeModal');
+
+const staffId = $('staffId');
+const nameInput = $('name');
+const positionInput = $('position');
+const phoneInput = $('phone');
+const emailInput = $('email');
+const appPasswordInput = $('appPassword');
+const passwordInput = $('password');
+const isPrimaryInput = $('isPrimary');
+const phoneErr = $('phoneErr');
+const emailErr = $('emailErr');
+
+const photoInput = $('photoInput');
+const photoPreview = $('photoPreview');
+const clearPhotoBtn = $('clearPhoto');
+
+/* ====== Utils ====== */
+function uid(){ return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function loadStaff(){ try { return JSON.parse(localStorage.getItem(LS_STAFF) || '[]'); } catch { return []; } }
+function saveStaff(arr){ localStorage.setItem(LS_STAFF, JSON.stringify(arr)); }
+function getPrimaryId(){ return localStorage.getItem(LS_PRIMARY) || ''; }
+function setPrimaryId(id){ id ? localStorage.setItem(LS_PRIMARY, id) : localStorage.removeItem(LS_PRIMARY); }
+function isEmail(s){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s||'').trim()); }
+function normalizeDigits(s){ return (s||'').replace(/[^\d]/g,''); }
+function isThaiPhone(raw){ const d=normalizeDigits(raw); return /^0(?:6|8|9)\d{8}$/.test(d) || /^0[2-7]\d{7,8}$/.test(d); }
+function show(el, state){ el.classList.toggle('hidden', !state); }
+function openModal(){ modal.style.display='flex'; modal.setAttribute('aria-hidden','false'); }
+function closeModal(){ modal.style.display='none'; modal.setAttribute('aria-hidden','true'); staffForm.reset(); staffId.value=''; photoPreview.src=''; isPrimaryInput.checked=false; hideErrors(); }
+function hideErrors(){ show(phoneErr,false); show(emailErr,false); }
+function readFileAsDataURL(file){ return new Promise((resolve,reject)=>{ const fr=new FileReader(); fr.onload=()=>resolve(fr.result); fr.onerror=reject; fr.readAsDataURL(file); }); }
+function escapeHtml(s){ if(s==null) return ''; return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'); }
+
+/* ====== Render List (ไม่มีช่องค้นหาแล้ว) ====== */
+function renderList(){
+  const data = loadStaff();
+  const primaryId = getPrimaryId();
+
+  list.innerHTML = '';
+  if (!data.length){
+    list.innerHTML = `<div class="col-span-full text-center text-sm muted">ยังไม่มีข้อมูลเจ้าหน้าที่</div>`;
+    return;
+  }
+
+  data.forEach(s=>{
+    const card = document.createElement('div');
+    card.className = 'card flex flex-col gap-3';
+
+    const header = document.createElement('div');
+    header.className = 'flex items-start gap-4';
+
+    const avatar = document.createElement('img');
+    avatar.alt = s.name || 'avatar';
+    avatar.className = 'w-16 h-16 rounded-full object-cover border bg-white';
+    avatar.src = s.photoDataUrl || 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+      <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">
+        <rect width="100%" height="100%" fill="#f3f4f6"/>
+        <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="28" fill="#9ca3af">
+          ${(s.name||'?').trim().charAt(0).toUpperCase()}
+        </text>
+      </svg>`);
+
+    const info = document.createElement('div');
+    info.className = 'flex-1';
+    info.innerHTML = `
+      <div class="flex items-center gap-2">
+        <div class="text-lg font-semibold">${escapeHtml(s.name||'-')}</div>
+        ${s.id===primaryId ? '<span class="badge">เจ้าหน้าที่หลัก</span>' : ''}
+      </div>
+      <div class="text-sm muted">${escapeHtml(s.position||'-')}</div>
+      <div class="text-xs mt-1"><b>โทร:</b> ${escapeHtml(s.phone||'-')}</div>
+      <div class="text-xs"><b>อีเมล:</b> ${escapeHtml(s.email||'-')}</div>
+      ${s.appPassword ? '<div class="text-[11px] mt-1 muted"><b>App Password:</b> ••••••••</div>' : ''}
+      ${s.password ? '<div class="text-[11px] muted"><b>Password:</b> ••••••••</div>' : ''}
+    `;
+
+    header.appendChild(avatar);
+    header.appendChild(info);
+    card.appendChild(header);
+
+    const actions = document.createElement('div');
+    actions.className = 'flex flex-wrap items-center justify-end gap-2 pt-3 mt-1 border-t';
+    actions.innerHTML = `
+      <button class="btn" data-act="edit">แก้ไข</button>
+      <button class="btn" data-act="primary">${s.id===primaryId ? 'ยกเลิกหลัก' : 'ตั้งเป็นหลัก'}</button>
+      <button class="btn" data-act="delete">ลบ</button>
+    `;
+    card.appendChild(actions);
+
+    actions.addEventListener('click', (e)=>{
+      const act = e.target.getAttribute('data-act');
+      if(!act) return;
+      if(act==='edit'){ openForEdit(s.id); }
+      else if(act==='primary'){ togglePrimary(s.id); }
+      else if(act==='delete'){ removeStaff(s.id); }
+    });
+
+    list.appendChild(card);
+  });
+}
+
+/* ====== CRUD ====== */
+function openForCreate(){
+  modalTitle.textContent = 'เพิ่มเจ้าหน้าที่';
+  staffForm.reset();
+  staffId.value = '';
+  photoPreview.src = '';
+  isPrimaryInput.checked = false;
+  hideErrors();
+  openModal();
+}
+
+function openForEdit(id){
+  const data = loadStaff();
+  const s = data.find(x=>x.id===id);
+  if(!s) return;
+  modalTitle.textContent = 'แก้ไขข้อมูลเจ้าหน้าที่';
+  staffId.value = s.id;
+  nameInput.value = s.name || '';
+  positionInput.value = s.position || '';
+  phoneInput.value = s.phone || '';
+  emailInput.value = s.email || '';
+  appPasswordInput.value = s.appPassword || '';
+  passwordInput.value = s.password || '';
+  isPrimaryInput.checked = (getPrimaryId() === s.id);
+  photoPreview.src = s.photoDataUrl || '';
+  hideErrors();
+  openModal();
+}
+
+async function saveStaffFromForm(){
+  const name = nameInput.value.trim();
+  const email = emailInput.value.trim();
+  const phone = phoneInput.value.trim();
+
+  show(phoneErr, false); show(emailErr, false);
+
+  if(!isThaiPhone(phone)){ show(phoneErr, true); return; }
+  if(!isEmail(email)){ show(emailErr, true); return; }
+
+  const obj = {
+    id: staffId.value || uid(),
+    name,
+    position: positionInput.value.trim(),
+    phone,
+    email,
+    appPassword: appPasswordInput.value,
+    password: passwordInput.value,
+    photoDataUrl: photoPreview.src || '',
+    updatedAt: new Date().toISOString()
+  };
+
+  const data = loadStaff();
+  const idx = data.findIndex(x=>x.id===obj.id);
+  if(idx>=0) data[idx] = obj; else data.push(obj);
+  saveStaff(data);
+
+  if(isPrimaryInput.checked){
+    setPrimaryId(obj.id);
+    try{
+      await updateMailCredential(obj.email, obj.appPassword || obj.password, obj.name);
+    }catch(e){
+      console.error(e);
+      alert('บันทึกสำเร็จ แต่ตั้งค่าบัญชีส่งเมลไม่สำเร็จ');
+    }
+  }
+
+  closeModal();
+  renderList();
+}
+
+async function togglePrimary(id){
+  const current = getPrimaryId();
+  if(current === id){
+    setPrimaryId('');
+    renderList();
+    return;
+  }
+
+  setPrimaryId(id);
+  renderList();
+
+  const s = loadStaff().find(x=>x.id===id);
+  if(s){
+    try{
+      await updateMailCredential(s.email, s.appPassword || s.password, s.name);
+    }catch(e){
+      console.error(e);
+      alert('ตั้งเป็นหลักแล้ว แต่ตั้งค่าบัญชีส่งเมลไม่สำเร็จ');
+    }
+  }
+}
+
+function removeStaff(id){
+  if(!confirm('ยืนยันลบข้อมูลเจ้าหน้าที่นี้ ?')) return;
+  const data = loadStaff().filter(x=>x.id!==id);
+  saveStaff(data);
+  if(getPrimaryId() === id) setPrimaryId('');
+  renderList();
+}
+
+/* ====== Photo handlers ====== */
+photoInput.addEventListener('change', async (e)=>{
+  const f = e.target.files?.[0];
+  if(!f) return;
+  if(!/^image\/(png|jpe?g|webp)$/i.test(f.type)){ alert('รองรับเฉพาะ PNG/JPG/WebP'); return; }
+  if(f.size > 1024*1024*2){ if(!confirm('ไฟล์ใหญ่กว่า 2MB อาจบันทึกช้า ต้องการใช้ต่อหรือไม่?')) return; }
+  const url = await readFileAsDataURL(f);
+  photoPreview.src = url;
+});
+clearPhotoBtn.addEventListener('click', ()=> { photoPreview.src=''; photoInput.value=''; });
+
+/* ====== Password toggles ====== */
+document.addEventListener('click', (e)=>{
+  const btn = e.target.closest('[data-toggle]');
+  if(!btn) return;
+  const target = btn.getAttribute('data-toggle');
+  const input = document.getElementById(target);
+  if(!input) return;
+  input.type = input.type === 'password' ? 'text' : 'password';
+  btn.textContent = input.type === 'password' ? 'แสดง' : 'ซ่อน';
+});
+
+/* ====== Events ====== */
+addBtn.addEventListener('click', openForCreate);
+closeModalBtn.addEventListener('click', closeModal);
+cancelBtn.addEventListener('click', (e)=>{ e.preventDefault(); closeModal(); });
+saveBtn.addEventListener('click', (e)=>{ e.preventDefault(); saveStaffFromForm(); });
+homeBtn.addEventListener('click', ()=> location.href='admin.html');
+
+// sync across tabs
+window.addEventListener('storage', (ev)=>{
+  if(ev.key===LS_STAFF || ev.key===LS_PRIMARY){ renderList(); }
+});
+
+/* ====== Init ====== */
+renderList();
+</script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>จองห้อง</title>
+</head>
+<body>
+  <h2>ฟอร์มจองห้อง</h2>
+  <form action="/generate-pdf" method="POST">
+    <label>ชื่อผู้จอง: <input type="text" name="name" required></label><br><br>
+    <label>เบอร์โทร: <input type="text" name="phone" required></label><br><br>
+    <label>ห้องที่ต้องการจอง:
+      <select name="room">
+        <option value="ห้อง 1">ห้อง 1</option>
+        <option value="ห้อง 2">ห้อง 2</option>
+        <option value="ห้อง 3">ห้อง 3</option>
+      </select>
+    </label><br><br>
+    <label>วันเริ่มต้น: <input type="date" name="startDate" required></label><br><br>
+    <label>วันสิ้นสุด: <input type="date" name="endDate" required></label><br><br>
+    <label>วัตถุประสงค์: <input type="text" name="purpose" required></label><br><br>
+    <button type="submit">สร้าง PDF</button>
+  </form>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <title>ตรวจสอบห้อง</title>
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales-all.min.js"></script>
+  <style>
+    :root{--pink:#d63384;--pinklight:#fff0f5;}
+    *{box-sizing:border-box}
+    body{font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;padding:24px;background-color:var(--pinklight)}
+    h2{text-align:center;color:var(--pink);margin-bottom:12px}
+    #calendar{background:#fff;border-radius:12px;padding:16px;box-shadow:0 0 10px rgba(0,0,0,.08);max-width:1280px;margin:0 auto}
+    .toolbar{max-width:1280px;margin:12px auto 18px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+    .left{display:flex;gap:10px;align-items:center}
+    .right{display:flex;gap:10px;align-items:center}
+    button{padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+    .btn{background:#ff69b4;color:#fff}
+    /* ปุ่มกลับหน้าแรก (โทนฟ้า) */
+    .btn-home{background:#0ea5e9;color:#fff}
+    .btn-home:hover{background:#0284c7}
+    .badge-busy{font-size:10px;background:#d63384;color:#fff;padding:1px 6px;border-radius:999px;margin-left:4px}
+    .muted{color:#666;font-size:12px}
+
+    /* Modal (ดูรายละเอียด) */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
+    .modal{width:100%;max-width:480px;background:#fff;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,.2);overflow:hidden;animation:pop .15s ease-out}
+    @keyframes pop{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+    .modal-head{padding:16px 20px;border-bottom:1px solid #f3d0df;display:flex;justify-content:space-between;align-items:center}
+    .modal-title{margin:0;font-weight:700;color:#333}
+    .modal-body{padding:16px 20px;display:grid;gap:10px}
+    .row{display:grid;grid-template-columns:120px 1fr;gap:8px}
+    .label{color:#666}
+    .value{color:#333;font-weight:600}
+    .modal-foot{padding:14px 20px;border-top:1px solid #f3d0df;display:flex;justify-content:flex-end}
+    .btn-ghost{background:#fff;border:1px solid #ddd;color:#555;border-radius:8px;padding:8px 12px}
+  </style>
+</head>
+<body>
+  <h2>ปฏิทินการจองห้อง</h2>
+
+  <div class="toolbar">
+    <div class="left">
+      <span class="muted">อัปเดตล่าสุด: <span id="lastUpdated">—</span></span>
+    </div>
+    <div class="right">
+      <button class="btn" id="refreshBtn" title="รีเฟรชปฏิทินให้เป็นปัจจุบัน">รีเฟรช</button>
+      <!-- ปุ่มกลับหน้าแรก (เพิ่มใหม่) -->
+      <button class="btn-home" id="backHomeBtn" title="กลับหน้าแรก">← กลับหน้าแรก</button>
+    </div>
+  </div>
+
+  <div id="calendar"></div>
+
+  <!-- Modal: View details -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal" role="document">
+      <div class="modal-head">
+        <h4 class="modal-title">รายละเอียดการจอง</h4>
+        <button id="modalClose" class="btn-ghost" aria-label="ปิด">ปิด</button>
+      </div>
+      <div class="modal-body">
+        <div class="row"><div class="label">ผู้จอง</div><div class="value" id="v_name">-</div></div>
+        <div class="row"><div class="label">ห้อง</div><div class="value" id="v_room">-</div></div>
+        <div class="row"><div class="label">เริ่ม</div><div class="value" id="v_start">-</div></div>
+        <div class="row"><div class="label">สิ้นสุด</div><div class="value" id="v_end">-</div></div>
+        <div class="row"><div class="label">เบอร์โทร</div><div class="value" id="v_phone">-</div></div>
+        <div class="row"><div class="label">สถานะ</div><div class="value" id="v_status">ไม่ว่าง</div></div>
+      </div>
+      <div class="modal-foot">
+        <button id="modalOk" class="btn">ปิด</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  const calendarEl = document.getElementById('calendar');
+  const lastUpdatedEl = document.getElementById('lastUpdated');
+
+  const roomColors = {'ห้อง 1':'#b5ead7','ห้อง 2':'#ffdac1','ห้อง 3':'#c7ceea','ห้อง 4':'#ffd6e7'};
+
+  const loadApproved = () => JSON.parse(localStorage.getItem('approvedBookings')) || [];
+
+  function markUpdated() {
+    lastUpdatedEl.textContent = new Date().toLocaleString('th-TH');
+  }
+
+  const mapEvents=(list)=>list.map(b=>({
+    id:b.id, title:b.name||'จองห้อง',
+    start:b.start, end:b.end,
+    backgroundColor:roomColors[b.room]||'#ccc',
+    borderColor:roomColors[b.room]||'#ccc',
+    extendedProps:{ room:b.room, phone:b.phone||'', status:b.status||'approved' }
+  }));
+
+  const calendar = new FullCalendar.Calendar(calendarEl,{
+    locale:'th',
+    initialView:'dayGridMonth',
+    headerToolbar:{left:'prev,next today',center:'title',right:'dayGridMonth,timeGridWeek,timeGridDay,listWeek'},
+    events:(info,success)=>{ success(mapEvents(loadApproved())); markUpdated(); },
+    eventContent:(arg)=>{
+      const title=arg.event.title||'', room=arg.event.extendedProps.room||'';
+      return {html:`<b>${title}</b><br><small>(${room})</small> <span class="badge-busy">ไม่ว่าง</span>`};
+    },
+    eventClick:(info)=>{
+      const b = info.event.extendedProps;
+      const start = info.event.start ? info.event.start.toLocaleString('th-TH') : '-';
+      const end   = info.event.end   ? info.event.end.toLocaleString('th-TH')   : '-';
+
+      document.getElementById('v_name').textContent  = info.event.title || '-';
+      document.getElementById('v_room').textContent  = b.room || '-';
+      document.getElementById('v_start').textContent = start;
+      document.getElementById('v_end').textContent   = end;
+      document.getElementById('v_phone').textContent = b.phone || '-';
+      document.getElementById('v_status').textContent= 'ไม่ว่าง';
+
+      openModal();
+    }
+  });
+  calendar.render();
+
+  document.getElementById('refreshBtn').onclick = ()=>{ calendar.refetchEvents(); };
+
+  // ปุ่มกลับหน้าแรก
+  document.getElementById('backHomeBtn').onclick = ()=>{ location.href = 'หน้าหลัก.html'; };
+
+  // ===== Modal controls =====
+  const modalBackdrop = document.getElementById('modalBackdrop');
+  const modalClose = document.getElementById('modalClose');
+  const modalOk = document.getElementById('modalOk');
+
+  function openModal(){ modalBackdrop.style.display='flex'; }
+  function closeModal(){ modalBackdrop.style.display='none'; }
+
+  modalClose.onclick = modalOk.onclick = closeModal;
+  modalBackdrop.addEventListener('click',(e)=>{ if(e.target===modalBackdrop) closeModal(); });
+
+  markUpdated();
+});
+</script>
+</body>
+</html>

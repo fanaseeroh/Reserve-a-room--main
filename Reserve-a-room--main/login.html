@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>เข้าสู่ระบบ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-pink-100 min-h-screen flex items-center justify-center p-6">
+
+  <div class="w-full max-w-md text-center space-y-4 relative">
+    <!-- โลโก้ -->
+    <img src="https://abi.tsu.ac.th/upload/header/doc_20240104_172837.png"
+         alt="TSU Logo"
+         class="mx-auto w-100 -mt-16 mb-[-10px]" />
+
+    <!-- กล่องเข้าสู่ระบบ -->
+    <div class="bg-white p-8 rounded-xl shadow-xl space-y-6">
+      <h2 class="text-2xl font-bold text-gray-800">เลือกประเภทผู้ใช้</h2>
+
+      <div class="space-x-6">
+        <button id="userBtn" class="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 text-lg font-semibold">
+          บุคลากร/นิสิต
+        </button>
+
+        <button id="adminBtn" class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-lg font-semibold">
+          เจ้าหน้าที่
+        </button>
+      </div>
+
+      <!-- ฟอร์มเข้าสู่ระบบเจ้าหน้าที่ -->
+      <form id="adminForm" class="mt-6 hidden" onsubmit="loginAdmin(event)">
+        <input type="text" id="adminIdentifier" placeholder="อีเมลหรือเบอร์โทรที่ลงทะเบียนไว้"
+          class="w-full border rounded-lg px-4 py-2 mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500" list="staffHints" required />
+        <datalist id="staffHints"></datalist>
+
+        <div class="relative">
+          <input type="password" id="adminPassword" placeholder="รหัสผ่าน (หรือ App Password)"
+            class="w-full border rounded-lg px-4 py-2 pr-12 focus:outline-none focus:ring-2 focus:ring-blue-500" required />
+          <!-- ปุ่มไอคอนรูปตา -->
+          <button type="button" id="togglePwd"
+            class="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-md border bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            aria-label="แสดงรหัสผ่าน" title="แสดงรหัสผ่าน">
+            <!-- ไอคอนจะถูกใส่ด้วย JS -->
+          </button>
+        </div>
+
+        <button type="submit"
+          class="mt-4 w-full bg-blue-600 text-white py-3 rounded-lg hover:bg-blue-700 text-lg font-semibold">
+          เข้าสู่ระบบ
+        </button>
+
+        <p id="info" class="text-gray-600 text-sm mt-3 hidden"></p>
+        <p id="error" class="text-red-600 mt-3 hidden"></p>
+      </form>
+    </div>
+  </div>
+
+<script>
+  /* ===== Keys & Helpers ===== */
+  const LS_STAFF = 'staffList';
+
+  const $ = (id) => document.getElementById(id);
+  const userBtn = $('userBtn');
+  const adminBtn = $('adminBtn');
+  const adminForm = $('adminForm');
+  const errorMsg = $('error');
+  const infoMsg = $('info');
+  const idInput = $('adminIdentifier');
+  const pwdInput = $('adminPassword');
+  const hints = $('staffHints');
+  const togglePwd = $('togglePwd');
+
+  function loadStaff(){ try{ return JSON.parse(localStorage.getItem(LS_STAFF) || '[]'); }catch(_){ return []; } }
+  function normEmail(s){ return String(s||'').trim().toLowerCase(); }
+  function digits(s){ return String(s||'').replace(/[^\d]/g,''); }
+
+  // เติม datalist เป็น hint ของอีเมล/เบอร์
+  function refreshHints(){
+    const list = loadStaff();
+    hints.innerHTML = '';
+    list.forEach(s=>{
+      if (s?.email) {
+        const opt = document.createElement('option');
+        opt.value = s.email;
+        hints.appendChild(opt);
+      }
+      if (s?.phone) {
+        const opt2 = document.createElement('option');
+        opt2.value = s.phone;
+        hints.appendChild(opt2);
+      }
+    });
+  }
+
+  /* ===== ไอคอนตา / ปิดตา (Heroicons) ===== */
+  const svgEye = `
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+      <path stroke-linecap="round" stroke-linejoin="round"
+        d="M2.036 12.322a1.012 1.012 0 010-.644C3.423 7.51 7.36 4.5 12 4.5c4.64 0 8.577 3.01 9.964 7.178.07.2.07.444 0 .644C20.577 16.49 16.64 19.5 12 19.5c-4.64 0-8.577-3.01-9.964-7.178z"/>
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+    </svg>`;
+  const svgEyeOff = `
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+      <path stroke-linecap="round" stroke-linejoin="round"
+        d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c1.554 0 3.03-.314 4.367-.879"/>
+      <path stroke-linecap="round" stroke-linejoin="round"
+        d="M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.5a10.523 10.523 0 01-4.293 5.774"/>
+      <path stroke-linecap="round" stroke-linejoin="round"
+        d="M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.243 4.243L9.88 9.88"/>
+    </svg>`;
+
+  function setEyeIcon(visible){
+    togglePwd.innerHTML = visible ? svgEyeOff : svgEye;
+    togglePwd.setAttribute('aria-label', visible ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+    togglePwd.setAttribute('title', visible ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน');
+  }
+  setEyeIcon(false); // เริ่มต้นเป็นแบบซ่อนรหัส
+
+  /* ===== Actions ===== */
+  userBtn.addEventListener('click', () => {
+    localStorage.setItem('role', 'user');
+    window.location.href = 'หน้าหลัก.html';
+  });
+
+  adminBtn.addEventListener('click', () => {
+    adminForm.classList.remove('hidden');
+    errorMsg.classList.add('hidden');
+    infoMsg.classList.add('hidden');
+    refreshHints();
+  });
+
+  togglePwd.addEventListener('click', ()=>{
+    const willShow = pwdInput.type === 'password';
+    pwdInput.type = willShow ? 'text' : 'password';
+    setEyeIcon(willShow);
+  });
+
+  function loginAdmin(e){
+    e.preventDefault();
+    errorMsg.classList.add('hidden');
+    infoMsg.classList.add('hidden');
+
+    const ident = idInput.value.trim();
+    const pass  = pwdInput.value;
+
+    const staffList = loadStaff();
+
+    if (!staffList.length){
+      errorMsg.textContent = 'ยังไม่มีรายชื่อเจ้าหน้าที่ในระบบ กรุณาเพิ่มในหน้า "ข้อมูลเจ้าหน้าที่" ก่อน';
+      errorMsg.classList.remove('hidden');
+      return;
+    }
+
+    // หาเจ้าหน้าที่จากอีเมลหรือเบอร์โทร
+    const idIsEmail = ident.includes('@');
+    const target = staffList.find(s => {
+      if (!s) return false;
+      const byEmail = idIsEmail && normEmail(s.email) === normEmail(ident);
+      const byPhone = !idIsEmail && digits(s.phone) === digits(ident);
+      return byEmail || byPhone;
+    });
+
+    if (!target){
+      errorMsg.textContent = 'ไม่พบผู้ใช้งานในรายชื่อเจ้าหน้าที่';
+      errorMsg.classList.remove('hidden');
+      return;
+    }
+
+    // ตรวจสอบรหัสผ่าน: ยอมรับได้ทั้ง password หรือ appPassword
+    const ok = (target.password && String(target.password) === pass)
+            || (target.appPassword && String(target.appPassword) === pass);
+
+    if (!ok){
+      errorMsg.textContent = 'รหัสผ่านไม่ถูกต้อง';
+      errorMsg.classList.remove('hidden');
+      return;
+    }
+
+    // ===== สำเร็จ: ตั้ง session สำหรับหน้าแอดมิน =====
+    localStorage.setItem('sessionStaffId', target.id);
+    localStorage.setItem('sessionStaffName', target.name||'');
+    localStorage.setItem('role', 'admin');
+
+    infoMsg.textContent = `ยินดีต้อนรับ ${target.name || ''}`;
+    infoMsg.classList.remove('hidden');
+
+    window.location.href = 'admin.html';
+  }
+</script>
+</body>
+</html>

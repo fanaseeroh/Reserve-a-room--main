@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <title>รายการจองห้อง</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body class="bg-pink-100 p-6 min-h-screen">
+  <div class="flex items-center justify-between mb-6">
+    <!-- ซ้าย -->
+    <button onclick="location.href='admin.html'"
+      class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 transition">
+      กลับหน้าแรก
+    </button>
+
+    <!-- กลาง -->
+    <h1 class="text-2xl font-bold text-center flex-1">รายการคำขอจองห้อง (ยังไม่อนุมัติ)</h1>
+
+    <!-- ขวา -->
+    <button id="clearAllBtn"
+      class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition">
+      ลบทั้งหมด
+    </button>
+  </div>
+
+  <div id="bookingList" class="space-y-8"></div>
+
+  <script>
+    const LS_KEY_BOOKINGS = 'bookingRequests';
+    const LS_KEY_ROOMS    = 'rooms';
+
+    const bookingList = document.getElementById('bookingList');
+    document.getElementById('clearAllBtn').addEventListener('click', clearAll);
+
+    // โหลดห้องจาก localStorage
+    function loadRooms(){
+      return JSON.parse(localStorage.getItem(LS_KEY_ROOMS) || '[]');
+    }
+
+    // หาชื่อห้องจาก roomKey
+    function findRoomLabel(roomKey){
+      if(!roomKey) return null;
+      const rooms = loadRooms();
+      const r = rooms.find(x => x.key === roomKey);
+      if(!r) return null;
+      return `${(r.building || '').toUpperCase()} ${r.roomNumber || ''}`.trim();
+    }
+
+    // โหลด/เซฟ คำขอ
+    function getBookings(){
+      return JSON.parse(localStorage.getItem(LS_KEY_BOOKINGS) || '[]');
+    }
+    function setBookings(arr){
+      localStorage.setItem(LS_KEY_BOOKINGS, JSON.stringify(arr));
+    }
+
+    render();
+
+    function render(){
+      const bookings = getBookings();
+      bookingList.innerHTML = '';
+
+      if(!bookings.length){
+        bookingList.innerHTML = '<p class="text-center text-gray-500">ยังไม่มีคำขอจองห้อง</p>';
+        return;
+      }
+
+      bookings.forEach((b, index) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'p-6 border rounded-lg bg-gray-50 space-y-4';
+
+        const roomName = findRoomLabel(b.roomKey) || (b.roomLabel || '-') || '-';
+        const name = b.name ?? '-';
+        const phone = b.phone ?? '-';
+        const start = b.start ? new Date(b.start).toLocaleString('th-TH') : '-';
+        const end   = b.end   ? new Date(b.end).toLocaleString('th-TH')   : '-';
+        const ts = (b.timestamp ? new Date(b.timestamp) : new Date());
+        const submittedAt = ts.toLocaleString('th-TH');
+
+        // รองรับทั้งสตริงและอาเรย์
+        const purposeText = (Array.isArray(b.purpose) ? b.purpose.join(', ') : (b.purpose || '-'));
+        const equipmentText = (Array.isArray(b.equipment) ? b.equipment.join(', ') : (b.equipment || '-'));
+        const equipmentNote = (b.equipmentNote || '').trim(); // เผื่อมีจากเวอร์ชันเก่า
+
+        // เนื้อหาที่ใช้พิมพ์ลง PDF ด้วย
+        // เนื้อหาที่ใช้พิมพ์ลง PDF ด้วย
+     const printableInner = `
+          <p><strong>ชื่อผู้จอง:</strong> ${escapeHtml(name)}</p>
+          <p><strong>เบอร์โทร:</strong> ${escapeHtml(phone)}</p>
+          <p><strong>ห้อง:</strong> ${escapeHtml(roomName)}</p>
+          <p><strong>เริ่ม:</strong> ${escapeHtml(start)}</p>
+          <p><strong>สิ้นสุด:</strong> ${escapeHtml(end)}</p>
+          <p class="text-sm text-gray-400">ส่งเมื่อ: ${escapeHtml(submittedAt)}</p>
+
+          <div class="mt-4 p-4 bg-white rounded border">
+            <h3 class="font-semibold mb-3">ข้อมูลประกอบการพิจารณา</h3>
+            <p><strong>วัตถุประสงค์ขอใช้ห้อง:</strong> ${escapeHtml(purposeText)}</p>
+            <p class="mt-1"><strong>รายละเอียดอุปกรณ์ที่ขอใช้:</strong> ${escapeHtml(equipmentText)}</p>
+            ${equipmentNote ? `<p class="mt-1"><strong>หมายเหตุอุปกรณ์เพิ่มเติม:</strong> ${escapeHtml(equipmentNote)}</p>` : ''}
+            <div class="mt-4 border-t pt-4">
+              <p class="mb-2">ลงชื่อผู้อนุมัติ .................................................</p>
+            </div>
+          </div>
+        `;
+
+
+        wrapper.innerHTML = `
+          <div id="booking-${index}" class="booking-entry space-y-1">
+            ${printableInner}
+          </div>
+
+          <!-- ปุ่มทำงาน -->
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button onclick="downloadPDF(${index})"
+              class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 transition">
+              ดาวน์โหลด PDF
+            </button>
+            <button onclick="deleteBooking(${index})"
+              class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700 transition">
+              ลบรายการนี้
+            </button>
+          </div>
+        `;
+
+        bookingList.appendChild(wrapper);
+      });
+    }
+
+    function escapeHtml(s){
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    // ดาวน์โหลด PDF
+    // ดาวน์โหลด PDF (แสดงหัวข้อเฉพาะใน PDF)
+// ดาวน์โหลด PDF (หัวข้ออยู่กลาง, "ส่งเมื่อ..." มุมขวาบน เฉพาะใน PDF)
+function downloadPDF(index){
+  const src = document.getElementById(`booking-${index}`);
+
+  // โคลนเนื้อหาที่จะพิมพ์เป็น PDF เพื่อไม่กระทบหน้าเว็บ
+  const clone = src.cloneNode(true);
+
+  // ดึงข้อความ "ส่งเมื่อ ..." จากเนื้อหา แล้วลบออกเพื่อไม่ให้ซ้ำ
+  let submittedText = '';
+  const submittedP = clone.querySelector('.text-sm'); // <p class="text-sm text-gray-400">ส่งเมื่อ: ...</p>
+  if (submittedP) {
+    submittedText = submittedP.textContent || '';
+    submittedP.remove();
+  }
+
+  // สร้างส่วนหัวสำหรับ PDF เท่านั้น
+  const header = document.createElement('div');
+  header.style.position = 'relative';
+  header.style.minHeight = '28px';
+  header.style.marginBottom = '12px';
+
+  const title = document.createElement('h2');
+  title.textContent = 'ใบอนุมัติการจองห้อง';
+  title.style.textAlign = 'center';
+  title.style.fontWeight = '700';
+  title.style.textDecoration = 'underline';
+  title.style.margin = '0';
+
+  const dateEl = document.createElement('div');
+  dateEl.textContent = submittedText; // เช่น "ส่งเมื่อ: 1/1/2568 10:00"
+  dateEl.style.position = 'absolute';
+  dateEl.style.top = '0';
+  dateEl.style.right = '0';
+  dateEl.style.fontSize = '12px';
+  dateEl.style.color = '#6b7280'; // เทาแบบ Tailwind gray-500/600
+
+  header.appendChild(title);
+  header.appendChild(dateEl);
+
+  // ใส่หัวข้อไว้บนสุดของสำเนา
+  clone.prepend(header);
+
+  // ครอบด้วย div ชั่วคราวให้ html2pdf ใช้เป็นรากเอกสาร
+  const tempWrapper = document.createElement('div');
+  tempWrapper.appendChild(clone);
+
+  const opt = {
+    margin: 0.5,
+    filename: `booking-${index + 1}.pdf`,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2 },
+    jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+  };
+
+  html2pdf().set(opt).from(tempWrapper).save();
+}
+
+
+
+    window.deleteBooking = function(index){
+      const bookings = getBookings();
+      const item = bookings[index];
+      const name = item?.name ?? 'ไม่ระบุ';
+      if(!confirm(`ยืนยันลบคำขอของ "${name}" ?`)) return;
+
+      bookings.splice(index, 1);
+      setBookings(bookings);
+      render();
+    }
+
+    function clearAll(){
+      const bookings = getBookings();
+      if(!bookings.length){
+        alert('ไม่มีรายการให้ลบ');
+        return;
+      }
+      if(!confirm(`ยืนยันลบคำขอทั้งหมด (${bookings.length} รายการ) ?`)) return;
+
+      localStorage.removeItem(LS_KEY_BOOKINGS);
+      render();
+    }
+  </script>
+</body>
+</html>
